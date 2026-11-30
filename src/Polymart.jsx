@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import CampusSwitch from './CampusSwitch'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
 import PublicProfileCard from './PublicProfileCard'
@@ -506,6 +507,10 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const [posting, setPosting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [myRegion, setMyRegion] = useState(null)
+  const [regionLoaded, setRegionLoaded] = useState(false)
+  const [scope, setScope] = useState('mine') // 'mine' = my campus, 'all' = services offered to all campuses
+  const [shareAll, setShareAll] = useState(false)
 
   // Detail-view image carousel + fullscreen viewer
   const [imageIndex, setImageIndex] = useState(0)
@@ -523,8 +528,18 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const longPressTriggered = useRef(false)
 
   useEffect(() => {
-    fetchListings()
+    supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+      .then(({ data }) => {
+        setMyRegion(data?.region || null)
+        setRegionLoaded(true)
+      })
   }, [])
+
+  // Listings load once we know the viewer's campus, and again when the tab changes.
+  useEffect(() => {
+    if (!regionLoaded) return
+    fetchListings()
+  }, [scope, regionLoaded])
 
   // Let the parent (App.jsx) know when a listing's detail view is open, so
   // it can hide the top-right profile avatar while it's showing.
@@ -541,11 +556,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
   async function fetchListings() {
     setLoading(true)
-    const { data, error } = await supabase
+    let query = supabase
       .from('marketplace_listings')
-      .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, profiles(full_name, department, avatar_url, is_admin, admin_title)')
+      .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, profiles(full_name, department, avatar_url, is_admin, admin_title)')
       .eq('sold', false)
       .order('created_at', { ascending: false })
+    if (scope === 'all') query = query.eq('shared_all', true)
+    else if (myRegion) query = query.eq('region', myRegion)
+    const { data, error } = await query
     if (error) console.error('Fetch error:', error.message)
     if (data) setListings(data)
     setLoading(false)
@@ -622,6 +640,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
       image_url: uploadedUrls[0] || null,
       image_urls: uploadedUrls.length > 0 ? uploadedUrls : null,
       sold: false,
+      // Any listing (item or service) can be offered to every campus.
+      shared_all: shareAll,
     })
 
     if (error) {
@@ -647,6 +667,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     setPrice('')
     setDescription('')
     setCategory('electronics')
+    setShareAll(false)
     setImageFiles([])
     setImagePreviews([])
     setErrorMsg('')
@@ -743,6 +764,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
       reason,
       context_preview: (listing.title || '').slice(0, 140) || null,
       context_author_id: listing.seller_id,
+      // Full copy of what was reported, so a moderator can still see it
+      // even if the seller edits or deletes the listing afterwards.
+      content_snapshot: {
+        title: listing.title || '',
+        description: listing.description || '',
+        price: listing.price ?? null,
+        category: listing.category || null,
+        images: getListingImages(listing),
+      },
     })
     if (error) console.error('Error submitting report:', error.message)
     setReportedNotice(true)
@@ -1266,6 +1296,28 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   })}
                 </div>
 
+                {(
+                  <div
+                    onClick={() => setShareAll(v => !v)}
+                    role="switch" aria-checked={shareAll} tabIndex={0}
+                    onKeyDown={e => { if (e.key === 'Enter') setShareAll(v => !v) }}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: '12px', marginTop: '14px', padding: '11px 14px',
+                      borderRadius: '14px', cursor: 'pointer',
+                      border: shareAll ? '1.5px solid var(--app-accent)' : '1.5px solid var(--app-border-soft)',
+                      background: shareAll ? 'var(--app-accent-soft)' : 'transparent',
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Offer to all campuses</div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Students from every campus can find this listing</div>
+                    </div>
+                    <div style={{ width: '42px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative', background: shareAll ? '#7C3AED' : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
+                      <div style={{ position: 'absolute', top: '3px', left: shareAll ? '21px' : '3px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
+                    </div>
+                  </div>
+                )}
+
                 {errorMsg && (
                   <p style={{ color: 'var(--danger)', fontSize: '12.5px', margin: '14px 0 0', fontWeight: 600, wordBreak: 'break-word' }}>
                     {errorMsg}
@@ -1359,11 +1411,12 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
               getting mistaken for a tab-swipe. Stopping propagation on the
               pointer events (plus touchAction so the browser itself commits
               to horizontal panning here) keeps the gesture local to this row. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
           <div
             onPointerDown={(e) => e.stopPropagation()}
             onPointerMove={(e) => e.stopPropagation()}
             onPointerUp={(e) => e.stopPropagation()}
-            style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '2px', marginBottom: '4px', touchAction: 'pan-x' }}
+            style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '2px', flex: 1, minWidth: 0, touchAction: 'pan-x' }}
           >
             {CATEGORIES.map(cat => {
               const isActive = activeCat === cat.id
@@ -1386,6 +1439,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                 </div>
               )
             })}
+          </div>
+          {/* Campus switch pinned to the far right, outside the scrolling chips */}
+          <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
           </div>
         </div>
 
@@ -1458,7 +1514,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         {l.title}
                       </div>
                       <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                        {timeAgo(l.created_at)}
+                        {timeAgo(l.created_at)}{l.region && l.region !== myRegion ? ` · ${l.region}` : ''}
                       </div>
                     </div>
                   </div>

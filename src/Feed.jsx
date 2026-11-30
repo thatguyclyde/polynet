@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import CampusSwitch from './CampusSwitch'
 import { FeedSkeleton } from './Skeleton'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
@@ -18,6 +19,11 @@ const FILTERS = [
   { id: 'school', label: 'School Related', color: '#22C55E', bg: 'rgba(34,197,94,0.14)' },
   { id: 'other', label: 'Other', color: '#F59E0B', bg: 'rgba(245,158,11,0.14)' },
 ]
+
+// Posts stay on the author's campus unless shared. For now only admins can
+// share a post with all campuses. To open it to every student, set this to
+// true AND update stamp_post_region() in the campus SQL (it enforces the rule).
+const STUDENTS_CAN_SHARE_ACROSS_CAMPUSES = false
 
 const LIKE_RED = '#ED4956'
 const BRAND_PURPLE = '#7C3AED'
@@ -444,6 +450,11 @@ function Feed({ session, onStartChat }) {
   const [loading, setLoading] = useState(true)
   const [myAvatar, setMyAvatar] = useState(null)
   const [activeFilter, setActiveFilter] = useState('all')
+  const [myRegion, setMyRegion] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [regionLoaded, setRegionLoaded] = useState(false)
+  const [scope, setScope] = useState('mine') // 'mine' = my campus, 'all' = shared with all campuses
+  const [shareAll, setShareAll] = useState(false)
 
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerStep, setComposerStep] = useState('choose')
@@ -507,18 +518,28 @@ function Feed({ session, onStartChat }) {
   }, [])
 
   useEffect(() => {
-    fetchPosts()
     fetchMyAvatar()
     fetchMyLikes()
   }, [])
 
+  // Posts load once we know the viewer's campus, and again when the tab changes.
+  useEffect(() => {
+    if (!regionLoaded) return
+    fetchPosts()
+  }, [scope, regionLoaded])
+
   async function fetchMyAvatar() {
     const { data } = await supabase
       .from('profiles')
-      .select('avatar_url')
+      .select('avatar_url, region, is_admin')
       .eq('id', session.user.id)
       .maybeSingle()
-    if (data) setMyAvatar(data.avatar_url)
+    if (data) {
+      setMyAvatar(data.avatar_url)
+      setMyRegion(data.region || null)
+      setIsAdmin(!!data.is_admin)
+    }
+    setRegionLoaded(true)
   }
 
   async function fetchMyLikes() {
@@ -531,16 +552,20 @@ function Feed({ session, onStartChat }) {
 
   async function fetchPosts(showLoading = true) {
     if (showLoading) setLoading(true)
-    const { data, error } = await supabase
+    let query = supabase
       .from('feed_posts')
       .select(`
-        id, content, post_type, created_at, author_id, image_url,
+        id, content, post_type, created_at, author_id, image_url, region, shared_all,
         profiles(full_name, department, avatar_url, is_admin, admin_title),
         likes:post_likes(count),
         comments:feed_comments(count)
       `)
       .order('created_at', { ascending: false })
       .limit(30)
+
+    if (scope === 'all') query = query.eq('shared_all', true)
+    else if (myRegion) query = query.eq('region', myRegion)
+    const { data, error } = await query
 
     if (error) console.error('Error fetching posts:', error.message)
 
@@ -575,6 +600,7 @@ function Feed({ session, onStartChat }) {
     setImagePreview(null)
     setImageError(null)
     setShowCaptionField(false)
+    setShareAll(false)
   }
 
   async function handleImageSelect(e) {
@@ -616,6 +642,7 @@ function Feed({ session, onStartChat }) {
       content: newContent,
       post_type: newCategory,
       image_url: imageUrl,
+      shared_all: canShareAll && shareAll,
     })
 
     if (!error) {
@@ -869,6 +896,30 @@ function Feed({ session, onStartChat }) {
     })
   }
 
+  const canShareAll = isAdmin || STUDENTS_CAN_SHARE_ACROSS_CAMPUSES
+
+  const shareToggle = canShareAll ? (
+    <div
+      onClick={() => setShareAll(v => !v)}
+      role="switch" aria-checked={shareAll} tabIndex={0}
+      onKeyDown={e => { if (e.key === 'Enter') setShareAll(v => !v) }}
+      style={{
+        display: 'flex', alignItems: 'center', gap: '12px', marginTop: '14px', padding: '11px 14px',
+        borderRadius: '14px', cursor: 'pointer',
+        border: shareAll ? '1.5px solid var(--app-accent)' : '1.5px solid var(--app-border-soft)',
+        background: shareAll ? 'var(--app-accent-soft)' : 'transparent',
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Share with all campuses</div>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Students from every campus will see this post</div>
+      </div>
+      <div style={{ width: '42px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative', background: shareAll ? BRAND_PURPLE : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
+        <div style={{ position: 'absolute', top: '3px', left: shareAll ? '21px' : '3px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
+      </div>
+    </div>
+  ) : null
+
   const filteredPosts = activeFilter === 'all' ? posts : posts.filter(p => p.post_type === activeFilter)
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
@@ -939,6 +990,8 @@ function Feed({ session, onStartChat }) {
                 )
               })}
             </div>
+            {/* Campus switch pinned to the far right, outside the scrolling chips */}
+            <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
           </div>
         </div>
 
@@ -995,7 +1048,7 @@ function Feed({ session, onStartChat }) {
                         </div>
                       )}
                     </div>
-                    {dept && (
+                    {(dept || (post.region && post.region !== myRegion)) && (
                       <div
                         title={dept}
                         style={{
@@ -1004,7 +1057,7 @@ function Feed({ session, onStartChat }) {
                           textAlign: 'left',
                         }}
                       >
-                        {dept}
+                        {[post.region && post.region !== myRegion ? post.region : null, dept].filter(Boolean).join(' · ')}
                       </div>
                     )}
                   </div>
@@ -1371,6 +1424,8 @@ function Feed({ session, onStartChat }) {
                             ))}
                           </div>
 
+                          {shareToggle}
+
                           <button
                             onClick={handlePost}
                             disabled={posting || uploading}
@@ -1414,6 +1469,8 @@ function Feed({ session, onStartChat }) {
                           </div>
                         ))}
                       </div>
+
+                      {shareToggle}
 
                       <button
                         onClick={handlePost}

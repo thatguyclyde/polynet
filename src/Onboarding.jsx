@@ -126,117 +126,152 @@ function compressImage(file, maxWidth = 500, quality = 0.75) {
   })
 }
 
+// Campuses students can pick from. A student only sees posts and listings from
+// their own campus, so there is deliberately no "Other". Edit this list if a
+// campus is added.
+const REGIONS = ['Bulawayo', 'Gweru', 'Gwanda', 'Harare', 'Kwekwe', 'Marondera', 'Masvingo', 'Mutare']
+
+const BRAND_GRADIENT = 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)'
+
 const s = {
+  // Fixed to the screen so the header stays on top and the button stays at
+  // the bottom, always visible without scrolling.
   page: {
-    minHeight: '100vh',
-    background: 'radial-gradient(circle at 50% -6%, rgba(124,58,237,0.09), transparent 55%), var(--page-bg)',
-    fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
-    display: 'flex',
-    flexDirection: 'column',
-    padding: '56px 24px 36px',
+    position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column',
+    background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
   },
-  stepBadge: {
-    width: '44px', height: '44px', borderRadius: '50%',
-    background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    marginBottom: '18px',
+  header: {
+    position: 'relative', flexShrink: 0, overflow: 'hidden',
+    padding: 'calc(env(safe-area-inset-top, 0px) + 16px) 20px 32px',
+    background: BRAND_GRADIENT,
   },
-  headerRow: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' },
-  progressRow: { display: 'flex', gap: '8px', flex: 1 },
+  headerRow: { position: 'relative', display: 'flex', alignItems: 'center', gap: '12px' },
+  backBtn: {
+    width: '34px', height: '34px', borderRadius: '50%', border: 'none', flexShrink: 0, cursor: 'pointer',
+    background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  progressRow: { display: 'flex', gap: '6px', flex: 1 },
   bar: (active) => ({
     flex: 1, height: '5px', borderRadius: '3px',
-    background: active ? 'var(--app-accent)' : 'var(--app-border-soft)', transition: 'background 0.4s',
+    background: active ? '#fff' : 'rgba(255,255,255,0.3)', transition: 'background 0.4s',
   }),
-  title: { color: 'var(--text-strong)', fontSize: '26px', fontWeight: 800, margin: '0 0 6px' },
-  sub: { color: 'var(--text-muted)', fontSize: '13px', marginBottom: '36px' },
+  stepText: { color: 'rgba(255,255,255,0.9)', fontSize: '12px', fontWeight: 700, flexShrink: 0 },
+  title: { position: 'relative', color: '#fff', fontSize: '24px', fontWeight: 800, margin: '16px 0 3px' },
+  sub: { position: 'relative', color: 'rgba(255,255,255,0.88)', fontSize: '13px', margin: 0 },
+  body: {
+    position: 'relative', flex: 1, minHeight: 0, marginTop: '-18px', borderRadius: '22px 22px 0 0',
+    background: 'var(--page-bg)', padding: '6px 20px 0', overflowY: 'auto',
+    display: 'flex', flexDirection: 'column',
+  },
+  footer: {
+    flexShrink: 0, padding: '10px 20px calc(14px + env(safe-area-inset-bottom, 0px))',
+    background: 'var(--page-bg)', borderTop: '1px solid var(--app-border)',
+  },
   label: {
-    display: 'block', color: 'var(--text-muted)', fontSize: '11px', letterSpacing: '1.2px',
-    textTransform: 'uppercase', marginBottom: '8px', marginTop: '20px',
+    display: 'block', color: 'var(--text-muted)', fontSize: '11px', fontWeight: 700, letterSpacing: '1px',
+    textTransform: 'uppercase', margin: '16px 0 7px',
   },
   input: {
-    width: '100%', padding: '14px 16px', borderRadius: '14px',
+    width: '100%', padding: '12px 14px', borderRadius: '13px', boxSizing: 'border-box',
     border: '1.5px solid var(--app-border-soft)', background: 'var(--input-bg)', color: 'var(--text-strong)',
-    fontSize: '15px', outline: 'none', boxSizing: 'border-box',
+    fontSize: '16px', outline: 'none',
   },
-  dropdown: {
-    position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0,
-    background: 'var(--card-bg)', border: '1.5px solid var(--app-border-soft)', borderRadius: '14px',
-    maxHeight: '200px', overflowY: 'auto', zIndex: 99,
-    boxShadow: 'var(--shadow-card)',
-  },
-  dItem: {
-    padding: '13px 16px', color: 'var(--text-strong)', fontSize: '13px',
-    cursor: 'pointer', borderBottom: '1px solid var(--app-border)',
-  },
-  yearRow: { display: 'flex', gap: '8px', marginTop: '8px' },
+  regionBtn: (on) => ({
+    height: '36px', borderRadius: '11px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', padding: 0,
+    border: on ? '1.5px solid transparent' : '1.5px solid var(--app-border-soft)',
+    background: on ? BRAND_GRADIENT : 'var(--input-bg)',
+    color: on ? '#fff' : 'var(--text-body)',
+    boxShadow: on ? '0 4px 10px rgba(124,58,237,0.3)' : 'none', transition: 'all 0.15s',
+  }),
   yBtn: (on) => ({
-    flex: 1, padding: '13px 0', borderRadius: '12px',
-    border: on ? 'none' : '1.5px solid var(--app-border-soft)',
-    background: on ? 'var(--app-accent)' : 'var(--input-bg)',
-    color: on ? '#fff' : 'var(--text-muted)', fontWeight: 700, fontSize: '16px',
-    cursor: 'pointer', transition: 'all 0.2s',
+    flex: 1, height: '42px', borderRadius: '12px', fontSize: '16px', fontWeight: 800, cursor: 'pointer',
+    border: on ? '1.5px solid transparent' : '1.5px solid var(--app-border-soft)',
+    background: on ? BRAND_GRADIENT : 'var(--input-bg)',
+    color: on ? '#fff' : 'var(--text-muted)',
+    boxShadow: on ? '0 4px 10px rgba(124,58,237,0.3)' : 'none', transition: 'all 0.15s',
   }),
   nextBtn: {
-    width: '100%', padding: '16px', borderRadius: '16px', border: 'none',
-    background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '16px',
-    cursor: 'pointer', boxShadow: 'var(--shadow-accent)', marginTop: 'auto',
+    width: '100%', padding: '15px', borderRadius: '15px', border: 'none', cursor: 'pointer',
+    background: BRAND_GRADIENT, color: '#fff', fontWeight: 700, fontSize: '16px',
+    boxShadow: '0 8px 20px rgba(124,58,237,0.35)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
   },
-  iconBtn: {
-    width: '40px', height: '40px', borderRadius: '12px',
-    border: '1.5px solid var(--app-border-soft)', background: 'var(--input-bg)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    cursor: 'pointer', flexShrink: 0,
-  },
-  navRow: { display: 'flex', gap: '12px', alignItems: 'center', marginTop: 'auto' },
-  error: { color: 'var(--danger)', fontSize: '13px', marginTop: '12px' },
+  error: { color: 'var(--danger)', fontSize: '12.5px', fontWeight: 600, margin: '0 0 8px', textAlign: 'center' },
   skillPill: {
     display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--app-accent-soft)',
-    border: '1px solid var(--app-border-soft)', borderRadius: '20px', padding: '6px 12px', margin: '4px',
+    border: '1px solid var(--app-border-soft)', borderRadius: '20px', padding: '5px 12px', margin: '3px',
   },
   skillChip: {
     display: 'inline-block', background: 'var(--input-bg)', border: '1.5px solid var(--app-border-soft)',
     borderRadius: '20px', padding: '7px 14px', color: 'var(--text-muted)', fontSize: '13px',
-    cursor: 'pointer', margin: '4px',
+    cursor: 'pointer', margin: '3px',
   },
   customChip: {
-    padding: '12px 16px', background: 'var(--input-bg)', border: '1.5px dashed var(--app-accent)',
-    borderRadius: '12px', color: 'var(--app-accent)', fontSize: '13px', cursor: 'pointer',
-    marginTop: '10px', marginBottom: '4px',
+    padding: '11px 14px', background: 'var(--input-bg)', border: '1.5px dashed var(--app-accent)',
+    borderRadius: '12px', color: 'var(--app-accent)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+    marginTop: '10px',
   },
 }
 
-// Circular avatar picker — tap to pick a photo, camera badge signals it's
-// editable.
+// Header band shared by both steps: progress, step number, title.
+function Header({ step, title, sub, onBack }) {
+  return (
+    <div style={s.header}>
+      <div style={{ position: 'absolute', right: '-34px', top: '-50px', width: '150px', height: '150px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
+      <div style={{ position: 'absolute', right: '70px', bottom: '-60px', width: '110px', height: '110px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
+      <div style={s.headerRow}>
+        {onBack && (
+          <button onClick={onBack} aria-label="Back" style={s.backBtn}>
+            <Icon name="arrowLeft" size={18} color="#fff" />
+          </button>
+        )}
+        <div style={s.progressRow}>
+          <div style={s.bar(step >= 1)} />
+          <div style={s.bar(step >= 2)} />
+        </div>
+        <span style={s.stepText}>{step} of 2</span>
+      </div>
+      <h2 style={s.title}>{title}</h2>
+      <p style={s.sub}>{sub}</p>
+    </div>
+  )
+}
+
+// Small circular photo picker with a clear "Add photo" caption.
 function AvatarPicker({ preview, onSelect }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
-      <label style={{ position: 'relative', cursor: 'pointer', display: 'inline-block' }}>
+    <label style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+      <div style={{ position: 'relative' }}>
         <div style={{
-          width: '84px', height: '84px', borderRadius: '50%', overflow: 'hidden',
+          width: '68px', height: '68px', borderRadius: '50%', overflow: 'hidden',
           background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
           border: '2px solid var(--app-border-soft)',
         }}>
           {preview ? (
             <img src={preview} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           ) : (
-            <Icon name="user" size={30} color="var(--app-accent)" />
+            <Icon name="user" size={28} color="var(--app-accent)" />
           )}
         </div>
         <div style={{
-          position: 'absolute', right: '0', bottom: '0', width: '26px', height: '26px', borderRadius: '9px',
-          background: 'var(--app-accent)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          position: 'absolute', right: '-2px', bottom: '-2px', width: '24px', height: '24px', borderRadius: '50%',
+          background: BRAND_GRADIENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
           border: '2px solid var(--page-bg)',
         }}>
-          <Icon name="camera" size={13} />
+          <Icon name="camera" size={12} />
         </div>
-        <input type="file" accept="image/*" onChange={onSelect} style={{ display: 'none' }} />
-      </label>
-    </div>
+      </div>
+      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--app-accent)' }}>
+        {preview ? 'Change' : 'Add photo'}
+      </span>
+      <input type="file" accept="image/*" onChange={onSelect} style={{ display: 'none' }} />
+    </label>
   )
 }
 
 function StepProfile({ session, onNext, onBack }) {
   const [fullName, setFullName] = useState('')
+  const [region, setRegion] = useState('')
   const [department, setDepartment] = useState('')
   const [deptSearch, setDeptSearch] = useState('')
   const [showDept, setShowDept] = useState(false)
@@ -268,6 +303,7 @@ function StepProfile({ session, onNext, onBack }) {
 
   async function handleNext() {
     if (!fullName.trim()) return setError('Please enter your full name')
+    if (!region) return setError('Please choose your campus city')
     if (!department) return setError('Please select your department')
     if (!year) return setError('Please select your year of study')
     setLoading(true)
@@ -288,7 +324,7 @@ function StepProfile({ session, onNext, onBack }) {
       avatarUrl = `${urlData.publicUrl}?v=${Date.now()}`
     }
 
-    const updatePayload = { full_name: fullName, department, year_of_study: year }
+    const updatePayload = { full_name: fullName, region, department, year_of_study: year }
     if (avatarUrl) updatePayload.avatar_url = avatarUrl
 
     const { error: err } = await supabase
@@ -301,72 +337,139 @@ function StepProfile({ session, onNext, onBack }) {
 
   return (
     <div style={s.page}>
-      <div style={s.headerRow}>
-        {onBack && (
-          <button onClick={onBack} aria-label="Back" style={s.iconBtn}>
-            <Icon name="arrowLeft" size={19} color="var(--text-strong)" />
-          </button>
-        )}
-        <div style={s.progressRow}>
-          <div style={s.bar(true)} />
-          <div style={s.bar(false)} />
+      <Header step={1} title="Tell us about yourself" sub="Takes less than a minute" onBack={onBack} />
+
+      <div style={s.body}>
+        {/* Photo + name side by side to save space */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '10px' }}>
+          <AvatarPicker preview={avatarPreview} onSelect={handleAvatarSelect} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <label style={{ ...s.label, margin: '0 0 7px' }}>Full name</label>
+            <input
+              value={fullName}
+              onChange={e => setFullName(e.target.value)}
+              placeholder="e.g. Clyde Chiruka"
+              style={s.input}
+            />
+          </div>
+        </div>
+        {uploading && <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '6px 0 0' }}>Processing photo...</p>}
+
+        <label style={s.label}>Your campus city</label>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '7px' }}>
+          {REGIONS.map(r => (
+            <button key={r} type="button" onClick={() => setRegion(r)} style={s.regionBtn(region === r)}>
+              {r}
+            </button>
+          ))}
+        </div>
+        <p style={{ margin: '7px 0 0', fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          You will see posts and listings from this campus only.
+        </p>
+
+        <label style={s.label}>Department</label>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setShowDept(true)}
+          onKeyDown={e => { if (e.key === 'Enter') setShowDept(true) }}
+          style={{ ...s.input, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', cursor: 'pointer' }}
+        >
+          <span style={{
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            color: department ? 'var(--text-strong)' : 'var(--text-muted)',
+          }}>
+            {department || 'Select your department'}
+          </span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--text-muted)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </div>
+
+        <label style={s.label}>Year of study</label>
+        <div style={{ display: 'flex', gap: '7px', paddingBottom: '14px' }}>
+          {[1, 2, 3, 4, 5].map(y => (
+            <button key={y} type="button" onClick={() => setYear(y)} style={s.yBtn(year === y)}>
+              {y}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div style={s.stepBadge}>
-        <Icon name="user" size={20} color="var(--app-accent)" />
-      </div>
-      <h2 style={s.title}>Tell us about yourself</h2>
-      <p style={s.sub}>Step 1 of 2 — Your details</p>
-
-      <AvatarPicker preview={avatarPreview} onSelect={handleAvatarSelect} />
-      {uploading && <p style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>Processing photo...</p>}
-
-      <label style={s.label}>Full Name</label>
-      <input value={fullName} onChange={e => setFullName(e.target.value)}
-        placeholder="e.g. Clyde Chiruka" style={s.input} />
-
-      <label style={s.label}>Department</label>
-      <div style={{ position: 'relative' }}>
-        <input
-          value={department || deptSearch}
-          onChange={e => { setDeptSearch(e.target.value); setDepartment(''); setShowDept(true) }}
-          onFocus={() => { setShowDept(true); if (department) setDeptSearch('') }}
-          onBlur={() => setTimeout(() => setShowDept(false), 150)}
-          placeholder="Search your department..."
-          style={s.input}
-        />
-        {showDept && filtered.length > 0 && (
-          <div style={s.dropdown}>
-            {filtered.map(d => (
-              <div key={d} style={s.dItem}
-                onMouseDown={() => { setDepartment(d); setDeptSearch(''); setShowDept(false) }}>
-                {d}
-              </div>
-            ))}
-          </div>
-        )}
+      <div style={s.footer}>
+        {error && <p style={s.error}>{error}</p>}
+        <button onClick={handleNext} disabled={loading || uploading} style={s.nextBtn}>
+          {loading ? 'Saving...' : uploading ? 'Processing...' : (
+            <>
+              Next
+              <Icon name="chevronRight" size={17} color="#fff" />
+            </>
+          )}
+        </button>
       </div>
 
-      <label style={s.label}>Year of Study</label>
-      <div style={s.yearRow}>
-        {[1, 2, 3, 4, 5].map(y => (
-          <button key={y} type="button" onClick={() => setYear(y)} style={s.yBtn(year === y)}>
-            {y}
-          </button>
-        ))}
-      </div>
-
-      {error && <p style={s.error}>{error}</p>}
-      <div style={{ flex: 1, minHeight: '24px' }} />
-      <button onClick={handleNext} disabled={loading || uploading} style={s.nextBtn}>
-        {loading ? 'Saving...' : uploading ? 'Processing...' : (
+      {/* Department picker — a bottom sheet with search, so the long list
+          never pushes the form around. */}
+      <AnimatePresence>
+        {showDept && (
           <>
-            Next
-            <Icon name="chevronRight" size={17} color="#fff" />
+            <motion.div
+              key="dept-backdrop"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => { setShowDept(false); setDeptSearch('') }}
+              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100 }}
+            />
+            <motion.div
+              key="dept-sheet"
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              style={{
+                position: 'fixed', left: 0, right: 0, bottom: 0, margin: '0 auto', zIndex: 101,
+                width: '100%', maxWidth: '480px', height: '75%', display: 'flex', flexDirection: 'column',
+                background: 'var(--card-bg)', borderRadius: '24px 24px 0 0', overflow: 'hidden',
+                boxShadow: '0 -12px 40px rgba(0,0,0,0.3)',
+              }}
+            >
+              <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '10px auto 0', flexShrink: 0 }} />
+              <div style={{ padding: '14px 20px 10px', flexShrink: 0 }}>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-strong)', marginBottom: '10px' }}>Your department</div>
+                <input
+                  value={deptSearch}
+                  onChange={e => setDeptSearch(e.target.value)}
+                  placeholder="Search..."
+                  style={s.input}
+                />
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0 8px 16px' }}>
+                {filtered.length === 0 && (
+                  <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', padding: '24px 0' }}>No match. Try another word.</p>
+                )}
+                {filtered.map(d => (
+                  <div
+                    key={d}
+                    onClick={() => { setDepartment(d); setDeptSearch(''); setShowDept(false) }}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                      padding: '13px 14px', borderRadius: '12px', cursor: 'pointer', fontSize: '14px',
+                      color: department === d ? 'var(--app-accent)' : 'var(--text-strong)',
+                      fontWeight: department === d ? 700 : 500,
+                      background: department === d ? 'var(--app-accent-soft)' : 'transparent',
+                    }}
+                  >
+                    <span>{d}</span>
+                    {department === d && (
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12l5 5 9-10" />
+                      </svg>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </motion.div>
           </>
         )}
-      </button>
+      </AnimatePresence>
     </div>
   )
 }
@@ -400,54 +503,55 @@ function StepSkills({ session, onNext, onBack }) {
 
   return (
     <div style={s.page}>
-      <div style={s.headerRow}>
-        <button onClick={onBack} aria-label="Back" style={s.iconBtn}>
-          <Icon name="arrowLeft" size={19} color="var(--text-strong)" />
-        </button>
-        <div style={s.progressRow}>
-          <div style={s.bar(true)} />
-          <div style={s.bar(true)} />
-        </div>
-      </div>
+      <Header step={2} title="What are your skills?" sub="Help others find you" onBack={onBack} />
 
-      <div style={s.stepBadge}>
-        <Icon name="zap" size={20} color="var(--app-accent)" />
-      </div>
-      <h2 style={s.title}>What are your skills?</h2>
-      <p style={s.sub}>Step 2 of 2 — Help others find you</p>
+      {/* Only the suggestion list scrolls here; header and button stay put */}
+      <div style={{ ...s.body, overflowY: 'hidden', paddingTop: '10px' }}>
+        {mySkills.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', marginBottom: '8px', maxHeight: '96px', overflowY: 'auto', flexShrink: 0 }}>
+            {mySkills.map(skill => (
+              <div key={skill} style={s.skillPill}>
+                <span style={{ color: 'var(--app-accent)', fontSize: '13px', fontWeight: 600 }}>{skill}</span>
+                <span
+                  onClick={() => setMySkills(mySkills.filter(x => x !== skill))}
+                  role="button"
+                  aria-label={`Remove ${skill}`}
+                  style={{ color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', lineHeight: 1 }}
+                >
+                  ×
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
-      {mySkills.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', marginBottom: '12px' }}>
-          {mySkills.map(skill => (
-            <div key={skill} style={s.skillPill}>
-              <span style={{ color: 'var(--app-accent)', fontSize: '13px', fontWeight: 600 }}>{skill}</span>
-              <span onClick={() => setMySkills(mySkills.filter(x => x !== skill))}
-                style={{ color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px', lineHeight: 1 }}>×</span>
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search or type a skill..."
+          style={{ ...s.input, flexShrink: 0 }}
+        />
+
+        {search.trim().length > 1 && !SUGGESTED_SKILLS.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
+          <div style={{ ...s.customChip, flexShrink: 0 }} onClick={() => addSkill(search.trim())}>
+            + Add "{search.trim()}" as a custom skill
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', marginTop: '10px', flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: '10px' }}>
+          {filtered.slice(0, 40).map(skill => (
+            <div key={skill} style={s.skillChip} onClick={() => addSkill(skill)}>
+              + {skill}
             </div>
           ))}
         </div>
-      )}
-
-      <input value={search} onChange={e => setSearch(e.target.value)}
-        placeholder="Search skills..." style={s.input} />
-
-      {search.length > 1 && !SUGGESTED_SKILLS.find(sk => sk.toLowerCase() === search.toLowerCase()) && (
-        <div style={s.customChip} onClick={() => addSkill(search)}>
-          + Add "{search}" as a custom skill
-        </div>
-      )}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', marginTop: '12px', overflowY: 'auto', maxHeight: '200px' }}>
-        {filtered.slice(0, 24).map(skill => (
-          <div key={skill} style={s.skillChip} onClick={() => addSkill(skill)}>
-            + {skill}
-          </div>
-        ))}
       </div>
 
-      <div style={s.navRow}>
-        <button onClick={handleNext} disabled={loading}
-          style={{ ...s.nextBtn, marginTop: 0, flex: 1 }}>
+      <div style={s.footer}>
+        <p style={{ margin: '0 0 8px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+          {mySkills.length === 0 ? 'Pick a few so people can find you' : `${mySkills.length} skill${mySkills.length === 1 ? '' : 's'} added`}
+        </p>
+        <button onClick={handleNext} disabled={loading} style={s.nextBtn}>
           {loading ? 'Finishing...' : (
             <>
               Finish

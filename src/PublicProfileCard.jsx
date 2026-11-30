@@ -53,7 +53,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
       ] = await Promise.all([
         supabase
           .from('profiles')
-          .select('full_name, department, year_of_study, bio, avatar_url, whatsapp_number, social_links, is_admin, admin_title')
+          .select('full_name, department, year_of_study, region, bio, avatar_url, whatsapp_number, social_links, is_admin, admin_title')
           .eq('id', userId)
           .maybeSingle(),
         supabase
@@ -239,7 +239,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   {displayName}{isOwnProfile ? ' (You)' : ''}
                 </div>
                 <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                  {profile?.department || 'No department set'}{profile?.year_of_study ? ` · Year ${profile.year_of_study}` : ''}
+                  {profile?.department || 'No department set'}{profile?.year_of_study ? ` · Year ${profile.year_of_study}` : ''}{profile?.region ? ` · ${profile.region}` : ''}
                 </div>
 
                 {recCount > 0 && (

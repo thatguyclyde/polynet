@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import CampusSwitch from './CampusSwitch'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
@@ -218,6 +219,8 @@ function SkillSearch({ session, onStartChat }) {
   const [activeCat, setActiveCat] = useState('All')
   const [sortBy, setSortBy] = useState('match') // 'match' | 'year-desc' | 'year-asc' | 'recs'
   const [recCounts, setRecCounts] = useState({}) // userId -> number of recommendations
+  const [myRegion, setMyRegion] = useState(null)
+  const [campusScope, setCampusScope] = useState('all') // 'all' campuses or 'mine'
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -230,14 +233,16 @@ function SkillSearch({ session, onStartChat }) {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const [{ data, error }, countsRes] = await Promise.all([
+      const [{ data, error }, countsRes, meRes] = await Promise.all([
         supabase
           .from('skills')
-          .select('user_id, skill_name, profiles(full_name, department, year_of_study, avatar_url, is_admin, admin_title)')
+          .select('user_id, skill_name, profiles(full_name, department, year_of_study, region, avatar_url, is_admin, admin_title)')
           .limit(1000),
         supabase.from('recommendation_counts').select('recommended_id, total'),
+        supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle(),
       ])
       if (cancelled) return
+      setMyRegion(meRes.data?.region || null)
       // Recommendation counts are a bonus: if they fail to load, search still works.
       if (countsRes.error) console.error('Error loading recommendation counts:', countsRes.error.message)
       else setRecCounts(Object.fromEntries((countsRes.data || []).map(r => [r.recommended_id, r.total])))
@@ -250,8 +255,11 @@ function SkillSearch({ session, onStartChat }) {
   }, [reloadKey])
 
   const others = useMemo(
-    () => rows.filter(r => r.skill_name && r.user_id !== session.user.id),
-    [rows, session.user.id]
+    () => rows.filter(r =>
+      r.skill_name && r.user_id !== session.user.id &&
+      (campusScope === 'all' || !myRegion || r.profiles?.region === myRegion)
+    ),
+    [rows, session.user.id, campusScope, myRegion]
   )
 
   // Browse grid: the popular catalog plus anything people have really
@@ -320,6 +328,7 @@ function SkillSearch({ session, onStartChat }) {
           name: getDisplayName(row.profiles),
           department: row.profiles?.department || '',
           year: Number(row.profiles?.year_of_study) || null,
+          region: row.profiles?.region || null,
           recs: recCounts[row.user_id] || 0,
           avatar: row.profiles?.avatar_url || null,
           skills: [],
@@ -380,7 +389,8 @@ function SkillSearch({ session, onStartChat }) {
 
       <div style={{ background: areaBg, minHeight: '100vh', paddingTop: '78px', paddingBottom: '90px' }}>
         <div style={{ padding: '12px 20px 6px' }}>
-          <div style={{ position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
             <div style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
               <Icon name="search" size={15} color="var(--text-muted)" />
             </div>
@@ -407,6 +417,9 @@ function SkillSearch({ session, onStartChat }) {
                 <Icon name="x" size={16} color="var(--text-muted)" />
               </div>
             )}
+          </div>
+          {/* Compact campus switch beside the search bar */}
+          <CampusSwitch value={campusScope} onChange={setCampusScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
           </div>
         </div>
 
@@ -597,7 +610,7 @@ function SkillSearch({ session, onStartChat }) {
                     </div>
 
                     {/* Year of study + department, on one tidy line */}
-                    {(r.year || r.department) && (
+                    {(r.year || r.department || r.region) && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '5px', minWidth: 0 }}>
                         {r.year && (
                           <span style={{
@@ -607,9 +620,9 @@ function SkillSearch({ session, onStartChat }) {
                             Year {r.year}
                           </span>
                         )}
-                        {r.department && (
+                        {(r.department || r.region) && (
                           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-muted)' }}>
-                            {r.department}
+                            {[r.region, r.department].filter(Boolean).join(' · ')}
                           </span>
                         )}
                       </div>
