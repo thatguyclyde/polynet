@@ -298,7 +298,7 @@ function AuthScreen({ onSignUpSuccess }) {
           transformStyle: 'preserve-3d',
         }}
       >
-        {/* FRONT — Sign In */}
+        {/* FRONT — Log In */}
         <div style={{ ...cardFaceStyle, transform: 'rotateY(0deg)' }}>
           <div style={{
             background: 'var(--card-bg)',
@@ -326,7 +326,7 @@ function AuthScreen({ onSignUpSuccess }) {
                 style={{ ...inputStyle, marginBottom: '20px' }}
               />
               <motion.button whileTap={{ scale: 0.96 }} type="submit" disabled={loginLoading} style={primaryButtonStyle}>
-                {loginLoading ? 'Signing in...' : 'Sign In'}
+                {loginLoading ? 'Logging in...' : 'Log In'}
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.96 }}
@@ -404,7 +404,7 @@ function AuthScreen({ onSignUpSuccess }) {
             <div style={{ textAlign: 'center', fontSize: '13.5px', color: 'var(--text-muted)', marginTop: '18px' }}>
               Already have an account?{' '}
               <span onClick={() => setView('login')} style={{ color: 'var(--app-accent)', fontWeight: 700, cursor: 'pointer' }}>
-                Sign In
+                Log In
               </span>
             </div>
           </div>
