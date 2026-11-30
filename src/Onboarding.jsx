@@ -83,16 +83,30 @@ const DEPARTMENTS = [
   'Water Engineering',
 ]
 
+// Everyday skills students actually trade. Names match the Skills tab catalog
+// (SkillSearch.jsx) so people who pick them land on the right tile. The first
+// rows are the most common, since only the top of the list is seen at first.
 const SUGGESTED_SKILLS = [
-  'Python', 'JavaScript', 'React', 'HTML/CSS', 'Java', 'PHP',
-  'Graphic Design', 'UI/UX Design', 'Figma', 'Photoshop', 'Illustrator',
-  'Video Editing', 'Photography', 'Content Writing', 'Copywriting',
-  'AutoCAD', 'SolidWorks', 'Welding', 'Electrical Wiring', 'Plumbing',
-  'Accounting', 'Bookkeeping', 'Microsoft Excel', 'Data Analysis',
-  'Public Speaking', 'Event Planning', 'Social Media Management',
-  'Carpentry', 'Bricklaying', 'Painting & Decorating',
-  'Hair Styling', 'Makeup Artistry', 'Fashion Design',
-  'Research', 'Report Writing', 'Tutoring',
+  // Beauty & hair
+  'Braiding', 'Nail Tech', 'Hair Styling', 'Barbering', 'Makeup Artist', 'Lashes & Brows',
+  // Fashion
+  'Tailoring', 'Thrift & Reselling', 'Crocheting', 'Beadwork',
+  // Food
+  'Baking', 'Catering', 'Cooking', 'Juice & Snacks',
+  // Repairs & trades
+  'Phone Repair', 'Laptop Repair', 'Welding', 'Electrical Work', 'Plumbing', 'Carpentry',
+  'Bricklaying', 'Painting & Decorating', 'Mechanic', 'Car Wash & Detailing',
+  // Creative & events
+  'Graphic Design', 'Photography', 'Video Editing', 'DJ & Music', 'Singing', 'Dancing',
+  'Poetry', 'Event Planning', 'MC & Hosting', 'Decor',
+  // Sport & fitness
+  'Football', 'Football Coaching', 'Netball', 'Fitness Coaching',
+  // Study & office
+  'Tutoring', 'Assignment Typing', 'Writing', 'Translation', 'Microsoft Excel', 'Bookkeeping',
+  // Online & tech
+  'Social Media', 'Content Creation', 'Web Development', 'Python', 'UI/UX Design',
+  // Other
+  'Delivery & Errands', 'Gardening', 'Public Speaking',
 ]
 
 // TODO: replace with your real PolyNet contact/support email address.
@@ -539,7 +553,7 @@ function StepSkills({ session, onNext, onBack }) {
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', marginTop: '10px', flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: '10px' }}>
-          {filtered.slice(0, 40).map(skill => (
+          {filtered.slice(0, 60).map(skill => (
             <div key={skill} style={s.skillChip} onClick={() => addSkill(skill)}>
               + {skill}
             </div>
