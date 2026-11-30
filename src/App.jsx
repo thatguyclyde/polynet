@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Home, Newspaper, Store, MessageCircle, UserCircle, WifiOff } from 'lucide-react'
+import { Home, Handshake, Store, MessageCircle, UserCircle, WifiOff } from 'lucide-react'
 import { supabase } from './supabase'
 import { isExpiredAuthError, recoverExpiredSession } from './authRecovery'
 import { fetchNotifications, markNotificationsRead } from './notifications'
@@ -14,7 +14,7 @@ import InstallPrompt from './InstallPrompt'
 import React, { Suspense, lazy } from 'react'
 
 const Feed = lazy(() => import('./Feed'))
-const News = lazy(() => import('./News'))
+const SkillSearch = lazy(() => import('./SkillSearch'))
 const Walkthrough = lazy(() => import('./Walkthrough'))
 const Polymart = lazy(() => import('./Polymart'))
 const Profile = lazy(() => import('./Profile'))
@@ -22,14 +22,10 @@ const Chats = lazy(() => import('./Chats'))
 
 const TABS = [
   { id: 'feed', icon: Home, label: 'Home' },
-  { id: 'news', icon: Newspaper, label: 'News' },
+  { id: 'skills', icon: Handshake, label: 'Skills' },
   { id: 'polymart', icon: Store, label: 'Polymart' },
   { id: 'chats', icon: MessageCircle, label: 'Chats' },
 ]
-
-// Must match the threshold Feed.jsx uses to decide when its Skills button
-// docks next to the avatar — kept as one constant so the two stay in sync.
-const FEED_COLLAPSE_THRESHOLD = 30
 
 function ComingSoonDots() {
   return (
@@ -185,14 +181,6 @@ function App() {
 
   // Now real counts, not booleans — drives the numbered badge on each tab.
   const [unreadChatsCount, setUnreadChatsCount] = useState(0)
-  const [unreadNewsCount, setUnreadNewsCount] = useState(0)
-
-  // Tracks scroll position of the currently-active page's scroll container.
-  // Only Feed actually uses this (for its collapsing header), but it's
-  // tracked here since the scrollable element itself lives in App.jsx, and
-  // the avatar's "shift left" animation (driven by the same value) also
-  // lives here.
-  const [feedScrollY, setFeedScrollY] = useState(0)
 
   // True while the on-screen keyboard is visible (e.g. typing a comment).
   // The layout viewport doesn't shrink when the keyboard opens, but the
@@ -321,14 +309,6 @@ function App() {
 
     return () => listener.subscription.unsubscribe()
   }, [])
-
-  // Reset scroll tracking whenever the active page changes — the scrollable
-  // container itself remounts on page change (key={page} below), so its
-  // scrollTop naturally resets too; this just keeps state in sync so the
-  // header doesn't render collapsed for a flash after switching tabs.
-  useEffect(() => {
-    setFeedScrollY(0)
-  }, [page])
 
   useEffect(() => {
     if (!session?.user?.id) {
@@ -532,55 +512,9 @@ function App() {
       setUnreadChatsCount(unreadCount)
     }
 
-    // Counts news articles newer than the person's last visit to News,
-    // excluding their own posts. If they've never visited News at all
-    // (no read-state row yet), treat that as zero unread — matches
-    // News.jsx's own "null threshold = nothing is new yet" behavior,
-    // rather than flooding them with a huge number on first-ever load.
-    async function checkUnreadNews() {
-      const { data: readState, error: readErr } = await supabase
-        .from('news_reads')
-        .select('last_read_at')
-        .eq('user_id', session.user.id)
-        .maybeSingle()
-      if (readErr) {
-        if (isExpiredAuthError(readErr)) {
-          await recoverExpiredSession(supabase)
-          setSession(null)
-          return
-        }
-        console.error('Error checking unread news (read state):', readErr.message)
-        return
-      }
-
-      const lastRead = readState?.last_read_at
-      if (!lastRead) {
-        setUnreadNewsCount(0)
-        return
-      }
-
-      const { count, error: countErr } = await supabase
-        .from('news_articles')
-        .select('id', { count: 'exact', head: true })
-        .neq('author_id', session.user.id)
-        .gt('created_at', lastRead)
-      if (countErr) {
-        if (isExpiredAuthError(countErr)) {
-          await recoverExpiredSession(supabase)
-          setSession(null)
-          return
-        }
-        console.error('Error checking unread news (count):', countErr.message)
-        return
-      }
-      setUnreadNewsCount(count || 0)
-    }
-
     checkUnreadChats()
-    checkUnreadNews()
     const interval = setInterval(() => {
       checkUnreadChats()
-      checkUnreadNews()
     }, 10000)
     return () => clearInterval(interval)
   }, [session, page])
@@ -622,10 +556,6 @@ function App() {
   function handleStartChat(chatDetails) {
     setPendingChat(chatDetails)
     setPage('chats')
-  }
-
-  function handleContentScroll(e) {
-    setFeedScrollY(e.currentTarget.scrollTop)
   }
 
   if (splash) return <SplashScreen onDone={() => setSplash(false)} />
@@ -672,7 +602,6 @@ function App() {
 
   if (session && onboarded === true && termsAccepted && hasSeenWalkthrough) {
     const hideChrome = chatThreadOpen || listingDetailOpen
-    const feedIsCollapsed = page === 'feed' && feedScrollY > FEED_COLLAPSE_THRESHOLD
 
     return (
       <div style={{
@@ -767,8 +696,6 @@ function App() {
               <motion.div
                 whileTap={{ scale: 0.85 }}
                 onClick={() => setShowProfile(true)}
-                animate={{ x: feedIsCollapsed ? -50 : 0 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 26 }}
                 style={{
                   width: '38px', height: '38px', borderRadius: '50%', overflow: 'hidden',
                   background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -793,15 +720,14 @@ function App() {
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.5}
             onDragEnd={handleDragEnd}
-            onScroll={handleContentScroll}
             animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
             style={{
               width: '100%', height: '100%', overflowY: 'auto', touchAction: 'pan-y',
             }}
           >
-            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} scrollY={feedScrollY} />}
-            {page === 'news' && <News session={session} isAdmin={isAdminUser} />}
+            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}
+            {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
             {page === 'polymart' && (
               <Polymart
                 session={session}
@@ -838,7 +764,7 @@ function App() {
             {TABS.map(tab => {
               const isActive = page === tab.id
               const IconComponent = tab.icon
-              const badgeCount = tab.id === 'chats' ? unreadChatsCount : tab.id === 'news' ? unreadNewsCount : 0
+              const badgeCount = tab.id === 'chats' ? unreadChatsCount : 0
               return (
                 <motion.div
                   key={tab.id}

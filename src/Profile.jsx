@@ -92,7 +92,7 @@ const VERIFIED_BLUE = '#1D9BF0'
 
 const WHATSAPP_NUMBER = '263711881821'
 const CONTACT_EMAIL = 'polynetzim@gmail.com'
-const FOUNDER_EMAIL = 'polynetzim@gmail.com'
+const FOUNDER_EMAIL = 'clydechiruka4@gmail.com'
 
 function whatsappAppUrl(text) {
   return `whatsapp://send?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(text)}`
@@ -778,8 +778,22 @@ function Profile({ session, onBack }) {
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
-        <div style={{ padding: '18px 20px 12px', background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)', position: 'sticky', top: 0, zIndex: 20 }}>
+        <div style={{ padding: '18px 20px 12px', background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)', position: 'sticky', top: 0, zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text-strong)' }}>My Profile</h1>
+          {/* Same Back pill as the loaded screen, so leaving never has to wait on the fetch. */}
+          {onBack && (
+            <button
+              onClick={onBack}
+              aria-label="Back"
+              style={{
+                cursor: 'pointer', padding: '7px 16px', borderRadius: '999px',
+                border: '1px solid var(--app-border-soft)', background: 'var(--page-bg)',
+                color: 'var(--text-strong)', fontWeight: 700, fontSize: '13px',
+              }}
+            >
+              Back
+            </button>
+          )}
         </div>
         <ProfileLoadingSkeleton />
       </div>
@@ -797,19 +811,21 @@ function Profile({ session, onBack }) {
   if (infoPage === 'about') {
     return (
       <InfoPage title="About PolyNet" onBack={() => setInfoPage(null)}>
-        <p><strong>PolyNet</strong> connects every student's talent to the people who need it — starting at Harare Polytechnic.</p>
+        <p><strong>PolyNet</strong> connects every student's talent to the people who need it — starting on campus.</p>
 
         <p style={{ marginTop: '14px' }}>Talented students are often invisible to each other. Someone who can code, design, weld, or tutor has no easy way to be found by classmates who need exactly that skill — so collaborations, friendships, and small businesses that should happen, simply don't.</p>
 
-        <p style={{ marginTop: '14px' }}>PolyNet gives every student a profile built around their real skills and projects. From there, students can search for talent, post ideas to team up on, trade services in a peer marketplace, and stay in the loop through a shared campus feed.</p>
+        <p style={{ marginTop: '14px' }}>PolyNet gives every student a profile built around their real skills, department, and year of study. From there you can search for talent, message people directly, trade services and items in a peer marketplace, stay in the loop through a shared campus feed, and recommend the people who are good to deal with.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>What you can do here</p>
         <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
-          <li style={{ marginBottom: '6px' }}><strong>News Board</strong> — official updates from school authorities</li>
-          <li style={{ marginBottom: '6px' }}><strong>Student Profiles</strong> — your campus identity, built on real skills</li>
-          <li style={{ marginBottom: '6px' }}><strong>Skills Search</strong> — find any classmate by what they can do</li>
-          <li style={{ marginBottom: '6px' }}><strong>PolyMart</strong> — a campus marketplace to trade skills and services</li>
-          <li><strong>Community Feed</strong> — shoutouts, events, and opportunities in one place</li>
+          <li style={{ marginBottom: '6px' }}><strong>Student Profiles</strong> — your campus identity: your skills, department, year of study, bio, and contact links</li>
+          <li style={{ marginBottom: '6px' }}><strong>Skills Search</strong> — find any classmate by what they can do, browse by category, and sort by year of study or most recommended</li>
+          <li style={{ marginBottom: '6px' }}><strong>Chats</strong> — message any student privately. New chats start as requests, and the other person chooses whether to accept</li>
+          <li style={{ marginBottom: '6px' }}><strong>Recommendations</strong> — once you've chatted with someone, you can recommend them, so other students know who is good to deal with</li>
+          <li style={{ marginBottom: '6px' }}><strong>PolyMart</strong> — list items and services with photos, and browse what other students are offering. Payment and handover are arranged directly between students</li>
+          <li style={{ marginBottom: '6px' }}><strong>Community Feed</strong> — shoutouts, events, and opportunities in one place, with likes and comments</li>
+          <li><strong>Safety tools</strong> — report posts, listings, or users, and block anyone you don't want messaging you</li>
         </ul>
 
         <p style={{ marginTop: '18px' }}>PolyNet is, and always will be, free for students to join and use. The goal is to make every student visible, connectable, and valuable — first to each other, and eventually to employers and institutions across Zimbabwe.</p>
@@ -824,7 +840,7 @@ function Profile({ session, onBack }) {
   if (infoPage === 'privacy') {
     return (
       <InfoPage title="Privacy Policy" onBack={() => setInfoPage(null)}>
-        <p>This Privacy Policy explains what information PolyNet collects, how it's used, and the choices you have. PolyNet is built for students at Harare Polytechnic, and it's designed to collect only what's needed to make the network useful.</p>
+        <p>This Privacy Policy explains what information PolyNet collects, how it's used, and the choices you have. PolyNet is built for polytechnic students in Zimbabwe, and it's designed to collect only what's needed to make the network useful.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Information we collect</p>
         <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
@@ -845,7 +861,7 @@ function Profile({ session, onBack }) {
         <p style={{ marginTop: '8px' }}>Chats messages are stored so your conversations stay available when you come back to the app, and so the person you're messaging can read them. Only the people in a conversation can see its messages.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Who can see what</p>
-        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. Direct messages are private to the conversation they're sent in. News Board posts are published by school authorities and visible to everyone on the platform.</p>
+        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. Direct messages are private to the conversation they're sent in.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Reporting &amp; moderation</p>
         <p style={{ marginTop: '8px' }}>If you report a post, listing, or user, the report (including the content reported and your account) is shared with PolyNet's moderators so it can be reviewed. You can also block another user, which stops them from messaging you.</p>

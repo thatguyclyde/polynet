@@ -29,7 +29,7 @@ function ReportsScreen({ onBack }) {
     setLoading(true)
     const { data, error } = await supabase
       .from('reports')
-      .select('id, target_type, target_id, reason, context_preview, status, created_at, reporter:profiles!reports_reporter_id_fkey(full_name, is_admin, admin_title)')
+      .select('id, target_type, target_id, context_author_id, reason, context_preview, status, created_at, reporter:profiles!reports_reporter_id_fkey(full_name, is_admin, admin_title), author:profiles!reports_context_author_id_fkey(full_name, is_admin, admin_title)')
       .order('created_at', { ascending: false })
     if (error) console.error('Error fetching reports:', error.message)
     setReports(data || [])
@@ -92,7 +92,8 @@ function ReportsScreen({ onBack }) {
         ) : (
           filtered.map(r => {
             const reporterName = getDisplayName(r.reporter, 'A user')
-            const notifyText = `PolyNet report — ${r.target_type}: "${r.reason}"\n${r.context_preview ? `"${r.context_preview}"\n` : ''}Reported by ${reporterName} · ${timeAgo(r.created_at)}`
+            const authorName = r.author ? getDisplayName(r.author, 'Unknown') : null
+            const notifyText = `PolyNet report — ${r.target_type}: "${r.reason}"\n${r.context_preview ? `"${r.context_preview}"\n` : ''}${authorName ? `Posted by ${authorName}\n` : ''}Reported by ${reporterName} · ${timeAgo(r.created_at)}`
             return (
               <div key={r.id} style={{
                 background: 'var(--card-bg)', borderRadius: '16px', border: '1px solid var(--app-border)',
@@ -128,8 +129,9 @@ function ReportsScreen({ onBack }) {
                   </p>
                 )}
 
-                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '8px' }}>
-                  Reported by {reporterName} · {timeAgo(r.created_at)}
+                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '8px', lineHeight: 1.6 }}>
+                  {authorName && <div>Posted by <strong style={{ color: 'var(--text-strong)' }}>{authorName}</strong></div>}
+                  <div>Reported by {reporterName} · {timeAgo(r.created_at)}</div>
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>

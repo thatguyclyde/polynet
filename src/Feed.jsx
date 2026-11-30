@@ -22,8 +22,6 @@ const FILTERS = [
 const LIKE_RED = '#ED4956'
 const BRAND_PURPLE = '#7C3AED'
 const VERIFIED_BLUE = '#1D9BF0'
-const FUZZY_THRESHOLD = 0.6
-const COLLAPSE_THRESHOLD = 30 // must match FEED_COLLAPSE_THRESHOLD in App.jsx
 const HEADER_HEIGHT_FALLBACK = 82 // used only until the real header height is measured
 const COMMENT_PREVIEW_COUNT = 2
 
@@ -103,20 +101,6 @@ function extractStoragePath(publicUrl, bucket) {
   const idx = publicUrl.indexOf(marker)
   if (idx === -1) return null
   return publicUrl.slice(idx + marker.length)
-}
-
-function letterOverlapRatio(query, target) {
-  const q = query.toLowerCase()
-  const remaining = target.toLowerCase().split('')
-  let matches = 0
-  for (const ch of q) {
-    const idx = remaining.indexOf(ch)
-    if (idx !== -1) {
-      matches++
-      remaining.splice(idx, 1)
-    }
-  }
-  return matches / q.length
 }
 
 function Avatar({ url, name, size = 40, onClick }) {
@@ -417,7 +401,40 @@ function InfoSheet({ title, body, onClose }) {
   )
 }
 
-function Feed({ session, onStartChat, scrollY = 0 }) {
+const TAGLINES = [
+  'Your campus, your skills',
+  'Find talent. Share yours.',
+  'Buy, sell, hire, learn.',
+  'Someone here can help',
+]
+
+// Cycles a short campus-neutral tagline under the logo. Owns its own timer
+// state so the 4-second tick only re-renders this tiny component, not Feed.
+function RotatingTagline({ color }) {
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setI(n => (n + 1) % TAGLINES.length), 4000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div style={{ height: '15px', marginTop: '2px', overflow: 'hidden' }}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.p
+          key={i}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22 }}
+          style={{ margin: 0, fontSize: '11px', color, fontWeight: 600, lineHeight: '15px', whiteSpace: 'nowrap' }}
+        >
+          {TAGLINES[i]}
+        </motion.p>
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function Feed({ session, onStartChat }) {
   const { isDark } = useTheme()
   // Note: keyboard-visibility detection for hiding the bottom tab bar now
   // lives in App.jsx (where the tab bar itself is rendered), so it works
@@ -470,14 +487,6 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
 
   const [reportPostId, setReportPostId] = useState(null)
   const [reportedNotice, setReportedNotice] = useState(false)
-
-  const [skillSearchOpen, setSkillSearchOpen] = useState(false)
-  const [skillQuery, setSkillQuery] = useState('')
-  const [skillResults, setSkillResults] = useState([])
-  const [skillSearching, setSkillSearching] = useState(false)
-  const [skillSearched, setSkillSearched] = useState(false)
-
-  const isCollapsed = scrollY > COLLAPSE_THRESHOLD
 
   // ── Dynamic header height ──────────────────────────────────────────
   // Measures the fixed title block's REAL rendered height via
@@ -818,10 +827,22 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
     setReportPostId(postId)
   }
 
-  function submitReport(reason) {
-    // No reports table wired up in this file yet — this just acknowledges
-    // the report for now.
+  async function submitReport(reason) {
+    const postId = reportPostId
     setReportPostId(null)
+    if (!postId) return
+    const post = posts.find(p => p.id === postId) || (viewingPost?.id === postId ? viewingPost : null)
+    // Same row shape PolyMart uses for listings, so the founder's Reports
+    // screen reads posts and listings from one table.
+    const { error } = await supabase.from('reports').insert({
+      target_type: 'post',
+      target_id: postId,
+      reporter_id: session.user.id,
+      reason,
+      context_preview: (post?.content || '').slice(0, 140) || null,
+      context_author_id: post?.author_id || null,
+    })
+    if (error) console.error('Error submitting report:', error.message)
     setReportedNotice(true)
   }
 
@@ -845,70 +866,6 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
     })
   }
 
-  function openSkillSearch() {
-    setSkillSearchOpen(true)
-  }
-
-  function closeSkillSearch() {
-    setSkillSearchOpen(false)
-    setSkillQuery('')
-    setSkillResults([])
-    setSkillSearched(false)
-  }
-
-  async function runSkillSearch() {
-    const trimmed = skillQuery.trim()
-    if (!trimmed) return
-    setSkillSearching(true)
-    setSkillSearched(true)
-
-    const { data, error } = await supabase
-      .from('skills')
-      .select('user_id, skill_name, profiles(full_name, department, avatar_url, is_admin, admin_title)')
-      .limit(1000)
-
-    if (error) {
-      console.error('Error searching skills:', error.message)
-      setSkillResults([])
-      setSkillSearching(false)
-      return
-    }
-
-    const lowerQuery = trimmed.toLowerCase()
-    const scored = (data || [])
-      .filter(row => row.user_id !== session.user.id)
-      .map(row => {
-        const skillLower = row.skill_name.toLowerCase()
-        const isSubstringMatch = skillLower.includes(lowerQuery)
-        const overlap = letterOverlapRatio(trimmed, row.skill_name)
-        const matches = isSubstringMatch || overlap >= FUZZY_THRESHOLD
-        return { row, matches, score: isSubstringMatch ? 1 : overlap }
-      })
-      .filter(r => r.matches)
-      .sort((a, b) => b.score - a.score)
-
-    const byUser = new Map()
-    scored.forEach(({ row }) => {
-      if (!byUser.has(row.user_id)) {
-        byUser.set(row.user_id, {
-          userId: row.user_id,
-          name: getDisplayName(row.profiles),
-          department: row.profiles?.department || '',
-          avatar: row.profiles?.avatar_url || null,
-          matchedSkill: row.skill_name,
-        })
-      }
-    })
-
-    setSkillResults(Array.from(byUser.values()))
-    setSkillSearching(false)
-  }
-
-  function openResultProfile(userId) {
-    closeSkillSearch()
-    setViewingProfileId(userId)
-  }
-
   const filteredPosts = activeFilter === 'all' ? posts : posts.filter(p => p.post_type === activeFilter)
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
@@ -916,13 +873,6 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
   const filterInactiveBorder = isDark ? 'rgba(255,255,255,0.18)' : 'var(--app-border-soft)'
   const filterInactiveText = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
   const postDivider = isDark ? '#000000' : 'var(--app-border)'
-
-  const skillsButtonContent = (
-    <>
-      <Icon name="search" size={13} color="#fff" />
-      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#fff' }}>Skills</span>
-    </>
-  )
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif', position: 'relative' }}>
@@ -953,44 +903,16 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
           }}>
             PolyNet
           </h1>
-          <p style={{ margin: '2px 0 0', fontSize: '11px', color: headerSubtitleColor, fontWeight: 600 }}>
-            Harare Poly
-          </p>
+          <RotatingTagline color={headerSubtitleColor} />
         </div>
       </div>
-
-      {/* DOCKED SKILLS BUTTON — fixed, appears only once collapsed. Its
-          coordinates now match the AVATAR's own slot in App.jsx (top:14px,
-          right:16px) — since the avatar simultaneously slides left via its
-          own animation there, this button flies up and settles exactly
-          into the spot the avatar just vacated, rather than sitting off to
-          its side. Shares layoutId with the inline copy in the filter row
-          below, so Framer Motion interpolates the whole move (including
-          the upward travel) automatically between the two positions. */}
-      <AnimatePresence>
-        {isCollapsed && (
-          <motion.div
-            layoutId="feed-skills-button"
-            onClick={openSkillSearch}
-            style={{
-              position: 'fixed', top: '14px', right: '16px', zIndex: 160,
-              display: 'flex', alignItems: 'center', gap: '5px',
-              padding: '5px 10px', borderRadius: '999px',
-              background: BRAND_PURPLE, cursor: 'pointer',
-              boxShadow: '0 3px 10px rgba(124,58,237,0.35)',
-            }}
-          >
-            {skillsButtonContent}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Content sits under the fixed title via a simple paddingTop match
           — no pull-to-refresh, no touch handling, no transform here
           anymore. This is plain, ordinary scrolling content. */}
       <div style={{ paddingTop: `${headerHeight}px` }}>
 
-        {/* FILTERS + INLINE SKILLS BUTTON */}
+        {/* FILTERS */}
         <div style={{ padding: '0 20px 12px', background: headerBg }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '2px', flex: 1 }}>
@@ -1014,21 +936,6 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
                 )
               })}
             </div>
-
-            {!isCollapsed && (
-              <motion.div
-                layoutId="feed-skills-button"
-                onClick={openSkillSearch}
-                style={{
-                  flexShrink: 0, display: 'flex', alignItems: 'center', gap: '5px',
-                  padding: '5px 10px', borderRadius: '999px',
-                  background: BRAND_PURPLE, cursor: 'pointer',
-                  boxShadow: '0 3px 10px rgba(124,58,237,0.35)',
-                }}
-              >
-                {skillsButtonContent}
-              </motion.div>
-            )}
           </div>
         </div>
 
@@ -1720,117 +1627,6 @@ function Feed({ session, onStartChat, scrollY = 0 }) {
             body="Thank you for helping keep our community safe."
             onClose={() => setReportedNotice(false)}
           />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {skillSearchOpen && (
-          <motion.div
-            key="skill-search-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={closeSkillSearch}
-            style={{
-              position: 'fixed', inset: 0, zIndex: 350,
-              background: 'rgba(0,0,0,0.5)',
-              display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-            }}
-          >
-            <motion.div
-              onClick={e => e.stopPropagation()}
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-              style={{
-                width: '100%', maxWidth: '480px', height: '82vh',
-                background: 'var(--card-bg)', borderRadius: '26px 26px 0 0',
-                display: 'flex', flexDirection: 'column', overflow: 'hidden',
-              }}
-            >
-              <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--app-border)', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '36px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', position: 'absolute', left: '50%', top: '8px', transform: 'translateX(-50%)' }} />
-                <div style={{ flex: 1, marginTop: '6px' }}>
-                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'var(--text-strong)' }}>Find by Skill</h2>
-                  <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: 'var(--text-muted)' }}>e.g. plumbing, graphic design, tutoring</p>
-                </div>
-                <div onClick={closeSkillSearch} style={{ cursor: 'pointer', color: 'var(--text-muted)', marginTop: '6px' }}>
-                  <Icon name="x" size={20} />
-                </div>
-              </div>
-
-              <div style={{ padding: '14px 20px', display: 'flex', gap: '8px' }}>
-                <input
-                  value={skillQuery}
-                  onChange={e => setSkillQuery(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') runSkillSearch() }}
-                  placeholder="Search a skill..."
-                  autoFocus
-                  style={{
-                    flex: 1, padding: '11px 14px', borderRadius: '12px',
-                    border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
-                    color: 'var(--text-strong)', fontSize: '13.5px', outline: 'none', boxSizing: 'border-box',
-                  }}
-                />
-                <button
-                  onClick={runSkillSearch}
-                  disabled={!skillQuery.trim() || skillSearching}
-                  style={{
-                    padding: '0 18px', borderRadius: '12px', border: 'none',
-                    background: skillQuery.trim() ? BRAND_PURPLE : 'var(--app-border-soft)',
-                    color: '#fff', fontWeight: 700, fontSize: '13.5px', cursor: skillQuery.trim() ? 'pointer' : 'default',
-                    display: 'flex', alignItems: 'center', gap: '6px',
-                  }}
-                >
-                  <Icon name="search" size={15} color="#fff" />
-                </button>
-              </div>
-
-              <div style={{ flex: 1, overflowY: 'auto', padding: '4px 16px 20px' }}>
-                {skillSearching ? (
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: '50px 0' }}>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      {[0, 1, 2].map(i => (
-                        <div key={i} style={{ width: '10px', height: '10px', borderRadius: '50%', background: BRAND_PURPLE, animation: `dotPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
-                      ))}
-                    </div>
-                  </div>
-                ) : skillSearched && skillResults.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '50px 20px' }}>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>No students found with that skill yet.</p>
-                  </div>
-                ) : (
-                  skillResults.map(r => (
-                    <div
-                      key={r.userId}
-                      onClick={() => openResultProfile(r.userId)}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: '12px',
-                        padding: '12px 4px', cursor: 'pointer',
-                        borderBottom: '1px solid var(--app-border-soft)',
-                      }}
-                    >
-                      <Avatar url={r.avatar} name={r.name} size={46} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-strong)' }}>{r.name}</div>
-                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '1px' }}>{r.department}</div>
-                        <div style={{
-                          display: 'inline-block', marginTop: '5px', padding: '3px 9px',
-                          borderRadius: '999px', background: 'var(--app-accent-soft)',
-                          color: 'var(--app-accent)', fontSize: '11px', fontWeight: 700,
-                        }}>
-                          {r.matchedSkill}
-                        </div>
-                      </div>
-                      <Icon name="chevronRight" size={16} color="var(--text-muted)" />
-                    </div>
-                  ))
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
         )}
       </AnimatePresence>
 

@@ -1027,7 +1027,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
         <Icon name="plus" size={26} />
       </div>
 
-      {/* Composer — centered card */}
+      {/* Composer — bottom sheet with a gradient header. Photos first with a
+          plain "Add photos" action, then title and price side by side, then
+          description and category, with the List button pinned at the bottom. */}
       <AnimatePresence onExitComplete={resetComposerFields}>
         {showComposer && (
           <>
@@ -1038,171 +1040,265 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.28 }}
               onClick={closeComposer}
-              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 150 }}
+              style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 150 }}
             />
 
-            <div
+            <motion.div
+              key="polymart-composer-panel"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
               style={{
-                position: 'fixed', inset: 0, zIndex: 160,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                padding: '40px 24px',
-                pointerEvents: 'none',
+                position: 'fixed', left: 0, right: 0, bottom: 0, margin: '0 auto', zIndex: 160,
+                width: '100%', maxWidth: '480px', maxHeight: '94vh',
+                background: isDark ? '#000000' : 'var(--card-bg)',
+                borderRadius: '26px 26px 0 0',
+                boxShadow: '0 -12px 40px rgba(0,0,0,0.3)',
+                display: 'flex', flexDirection: 'column', overflow: 'hidden',
               }}
             >
-              <motion.div
-                key="polymart-composer-panel"
-                initial={{ x: '-55%', opacity: 0, scale: 0.94 }}
-                animate={{ x: 0, opacity: 1, scale: 1 }}
-                exit={{ x: '-55%', opacity: 0, scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 230, damping: 26, mass: 0.9 }}
-                style={{
-                  width: '100%',
-                  maxWidth: '360px',
-                  maxHeight: '80vh',
-                  background: isDark ? '#000000' : 'var(--card-bg)',
-                  borderRadius: '26px',
-                  boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  overflow: 'hidden',
-                  pointerEvents: 'auto',
-                }}
-              >
-                <div style={{ padding: '16px 16px 14px', borderBottom: '1px solid var(--app-border)', display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
-                  <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--text-strong)', flex: 1 }}>
-                    List an Item
-                  </h2>
-                  <div onClick={closeComposer} style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>
-                    <Icon name="x" size={20} />
+              <style>{`.pm-field:focus { border-color: var(--app-accent) !important; box-shadow: 0 0 0 3px var(--app-accent-soft); }`}</style>
+
+              {/* Gradient header */}
+              <div style={{
+                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: '10px 20px 20px',
+                background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
+              }}>
+                <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
+                <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
+                <div style={{ position: 'relative', width: '40px', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.55)', margin: '0 auto 14px' }} />
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff' }}>List an item</h2>
+                    <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'rgba(255,255,255,0.88)' }}>
+                      Add photos and details so buyers know what to expect
+                    </p>
+                  </div>
+                  <div
+                    onClick={closeComposer}
+                    role="button"
+                    aria-label="Close"
+                    style={{
+                      width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
+                      background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                  >
+                    <Icon name="x" size={17} color="#fff" />
                   </div>
                 </div>
+              </div>
 
-                <div style={{ overflowY: 'auto', flex: 1, padding: '16px' }}>
-                  {/* Photos first — a single row of same-size square tiles
-                      (add-tile + previews together), not a separate button
-                      buried near the bottom. The add-tile gets its own
-                      colorful gradient badge so it reads as a real photo
-                      slot rather than a plain purple button blending into
-                      everything else on the form. */}
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
-                    {imagePreviews.length < MAX_LISTING_IMAGES && (
-                      <label style={{
-                        width: '58px', height: '58px', borderRadius: '12px', flexShrink: 0,
-                        border: '1.5px dashed var(--app-accent)',
-                        background: 'var(--app-accent-soft)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
-                        cursor: 'pointer',
-                      }}>
-                        <div style={{
-                          width: '22px', height: '22px', borderRadius: '50%',
-                          background: 'linear-gradient(135deg, #7C3AED, #EC4899)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          boxShadow: '0 2px 6px rgba(124,58,237,0.35)',
-                        }}>
-                          <Icon name="camera" size={11} color="#fff" />
+              <div style={{ overflowY: 'auto', flex: 1, padding: '0 20px 20px' }}>
+                {/* Photos */}
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '18px 0 8px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Photos</span>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                    {imagePreviews.length}/{MAX_LISTING_IMAGES}
+                  </span>
+                </div>
+
+                {imagePreviews.length === 0 ? (
+                  <label
+                    style={{
+                      height: '120px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', justifyContent: 'center', gap: '7px', textAlign: 'center',
+                      borderRadius: '16px', border: '1.5px dashed var(--app-accent)',
+                      background: 'var(--app-accent-soft)', cursor: uploading ? 'default' : 'pointer',
+                    }}
+                  >
+                    <div style={{
+                      width: '46px', height: '46px', borderRadius: '50%',
+                      background: 'linear-gradient(135deg, #7C3AED, #EC4899)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: '0 5px 12px rgba(124,58,237,0.4)',
+                    }}>
+                      <Icon name="camera" size={21} color="#fff" />
+                    </div>
+                    <div style={{ fontSize: '15.5px', fontWeight: 800, color: 'var(--app-accent)' }}>
+                      {uploading ? 'Processing...' : 'Add photos'}
+                    </div>
+                    {!uploading && (
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                        Up to {MAX_LISTING_IMAGES} photos · the first one is your cover
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploading}
+                      onChange={handleImageSelect}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                ) : (
+                  <div style={{ display: 'flex', gap: '12px', padding: '8px 8px 2px 0', overflowX: 'auto' }}>
+                    {imagePreviews.map((src, i) => (
+                      <div key={`photo-${i}`} style={{ position: 'relative', width: '78px', height: '78px', flexShrink: 0 }}>
+                        <img
+                          src={src}
+                          alt={`Photo ${i + 1}`}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '14px', display: 'block' }}
+                        />
+                        {i === 0 && (
+                          <span style={{
+                            position: 'absolute', left: '5px', bottom: '5px', padding: '1px 7px', borderRadius: '999px',
+                            background: 'rgba(0,0,0,0.65)', color: '#fff', fontSize: '9.5px', fontWeight: 700,
+                          }}>
+                            Cover
+                          </span>
+                        )}
+                        <div
+                          onClick={() => removeImageAt(i)}
+                          role="button"
+                          aria-label={`Remove photo ${i + 1}`}
+                          style={{
+                            position: 'absolute', top: '-7px', right: '-7px', width: '22px', height: '22px',
+                            borderRadius: '50%', background: '#EF4444', cursor: 'pointer', border: '2px solid var(--card-bg)',
+                            boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          }}
+                        >
+                          <Icon name="x" size={11} color="#fff" />
                         </div>
-                        <span style={{ fontSize: '8.5px', fontWeight: 700, color: 'var(--app-accent)' }}>
-                          {imagePreviews.length}/{MAX_LISTING_IMAGES}
+                      </div>
+                    ))}
+                    {imagePreviews.length < MAX_LISTING_IMAGES && (
+                      <label
+                        aria-label="Add more photos"
+                        style={{
+                          width: '78px', height: '78px', flexShrink: 0, borderRadius: '14px', boxSizing: 'border-box',
+                          border: '1.5px dashed var(--app-accent)', background: 'var(--app-accent-soft)',
+                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '3px',
+                          cursor: uploading ? 'default' : 'pointer',
+                        }}
+                      >
+                        <Icon name="camera" size={18} color="var(--app-accent)" />
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--app-accent)' }}>
+                          {uploading ? '...' : 'Add more'}
                         </span>
                         <input
                           type="file"
                           accept="image/*"
                           multiple
+                          disabled={uploading}
                           onChange={handleImageSelect}
                           style={{ display: 'none' }}
                         />
                       </label>
                     )}
-                    {imagePreviews.map((src, idx) => (
-                      <div key={idx} style={{ position: 'relative', width: '58px', height: '58px', flexShrink: 0 }}>
-                        <img src={src} alt={`preview ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }} />
-                        <div
-                          onClick={() => removeImageAt(idx)}
-                          style={{
-                            position: 'absolute', top: '3px', right: '3px', width: '16px', height: '16px',
-                            borderRadius: '50%', background: 'rgba(0,0,0,0.6)', color: '#fff',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                          }}
-                        >
-                          <Icon name="x" size={9} color="#fff" />
-                        </div>
-                      </div>
-                    ))}
                   </div>
+                )}
 
-                  <input
-                    value={title}
-                    onChange={e => setTitle(e.target.value)}
-                    placeholder="What are you selling?"
-                    style={composerInput}
-                  />
-                  <input
-                    value={price}
-                    onChange={e => setPrice(e.target.value.replace(/[^0-9.]/g, ''))}
-                    placeholder="Price ($)"
-                    style={composerInput}
-                  />
-                  <textarea
-                    value={description}
-                    onChange={e => setDescription(e.target.value)}
-                    placeholder="Additional info..."
-                    rows={1}
-                    style={{ ...composerInput, resize: 'none', fontFamily: 'inherit' }}
-                  />
-
-                  {/* Category grid — fixed-height cells with the icon
-                      stacked above the label and centered, instead of a
-                      side-by-side flex row whose label could wrap and
-                      throw cell heights out of alignment. Every cell is
-                      now visually identical regardless of label length. */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '4px' }}>
-                    {CATEGORIES.filter(c => c.id !== 'all').map(cat => {
-                      const isSelected = category === cat.id
-                      return (
-                        <div
-                          key={cat.id}
-                          onClick={() => setCategory(cat.id)}
-                          style={{
-                            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
-                            height: '54px', borderRadius: '12px', fontSize: '10.5px', fontWeight: 600,
-                            cursor: 'pointer', textAlign: 'center', boxSizing: 'border-box', padding: '0 4px',
-                            background: isSelected ? 'var(--app-accent)' : 'var(--app-accent-soft)',
-                            color: isSelected ? '#fff' : 'var(--app-accent)',
-                            border: isSelected ? '1.5px solid var(--app-accent)' : '1.5px solid transparent',
-                            transition: 'background 0.15s, border-color 0.15s',
-                          }}
-                        >
-                          <Icon name={cat.icon} size={16} color={isSelected ? '#fff' : 'var(--app-accent)'} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
-                            {cat.label}
-                          </span>
-                        </div>
-                      )
-                    })}
+                {/* Details */}
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <label style={composerLabel}>Title</label>
+                    <input
+                      className="pm-field"
+                      value={title}
+                      onChange={e => setTitle(e.target.value)}
+                      placeholder="e.g. HP laptop"
+                      style={composerInput}
+                    />
                   </div>
-
-                  {errorMsg && (
-                    <p style={{ color: 'var(--danger)', fontSize: '12.5px', marginBottom: '10px', fontWeight: 600, wordBreak: 'break-word' }}>
-                      {errorMsg}
-                    </p>
-                  )}
-
-                  <button
-                    onClick={handlePost}
-                    disabled={posting || uploading || !title.trim() || !price}
-                    style={{
-                      width: '100%', padding: '13px', borderRadius: '14px', border: 'none',
-                      background: (title.trim() && price) ? 'var(--app-accent)' : 'var(--app-border-soft)',
-                      color: '#fff', fontWeight: 700, fontSize: '14.5px',
-                      cursor: (title.trim() && price) ? 'pointer' : 'default',
-                      marginBottom: '4px',
-                    }}
-                  >
-                    {uploading ? 'Processing images...' : posting ? 'Listing...' : 'List Item'}
-                  </button>
+                  <div style={{ width: '118px', flexShrink: 0 }}>
+                    <label style={composerLabel}>Price</label>
+                    <div style={{ position: 'relative' }}>
+                      <span style={{
+                        position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)',
+                        fontSize: '16px', fontWeight: 700, color: 'var(--text-muted)', pointerEvents: 'none',
+                      }}>
+                        $
+                      </span>
+                      <input
+                        className="pm-field"
+                        value={price}
+                        onChange={e => setPrice(e.target.value.replace(/[^0-9.]/g, ''))}
+                        placeholder="0.00"
+                        inputMode="decimal"
+                        style={{ ...composerInput, paddingLeft: '28px' }}
+                      />
+                    </div>
+                  </div>
                 </div>
-              </motion.div>
-            </div>
+
+                <label style={composerLabel}>
+                  Description <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>(optional)</span>
+                </label>
+                <textarea
+                  className="pm-field"
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  placeholder="Condition, size, pickup location..."
+                  rows={3}
+                  style={{ ...composerInput, resize: 'none', fontFamily: 'inherit', lineHeight: 1.4 }}
+                />
+
+                {/* Category grid — fixed-height cells with the icon stacked
+                    above the label, so every cell stays identical
+                    regardless of label length. */}
+                <label style={composerLabel}>Category</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                  {CATEGORIES.filter(c => c.id !== 'all').map(cat => {
+                    const isSelected = category === cat.id
+                    return (
+                      <div
+                        key={cat.id}
+                        onClick={() => setCategory(cat.id)}
+                        style={{
+                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px',
+                          height: '60px', borderRadius: '12px', fontSize: '11.5px', fontWeight: 600,
+                          cursor: 'pointer', textAlign: 'center', boxSizing: 'border-box', padding: '0 4px',
+                          background: isSelected ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--app-accent-soft)',
+                          boxShadow: isSelected ? '0 4px 10px rgba(124,58,237,0.3)' : 'none',
+                          color: isSelected ? '#fff' : 'var(--app-accent)',
+                          border: isSelected ? '1.5px solid transparent' : '1.5px solid transparent',
+                          transition: 'background 0.15s, box-shadow 0.15s',
+                        }}
+                      >
+                        <Icon name={cat.icon} size={18} color={isSelected ? '#fff' : 'var(--app-accent)'} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
+                          {cat.label}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {errorMsg && (
+                  <p style={{ color: 'var(--danger)', fontSize: '12.5px', margin: '14px 0 0', fontWeight: 600, wordBreak: 'break-word' }}>
+                    {errorMsg}
+                  </p>
+                )}
+              </div>
+
+              {/* Pinned footer — the List button never scrolls out of reach */}
+              <div style={{
+                padding: '12px 20px calc(14px + env(safe-area-inset-bottom, 0px))',
+                borderTop: '1px solid var(--app-border)', flexShrink: 0,
+              }}>
+                {(!title.trim() || !price) && !posting && !uploading && (
+                  <p style={{ margin: '0 0 8px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Add a title and price to list your item
+                  </p>
+                )}
+                <button
+                  onClick={handlePost}
+                  disabled={posting || uploading || !title.trim() || !price}
+                  style={{
+                    width: '100%', padding: '15px', borderRadius: '14px', border: 'none',
+                    background: (title.trim() && price) ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--app-border-soft)',
+                    boxShadow: (title.trim() && price) ? '0 8px 20px rgba(124,58,237,0.35)' : 'none',
+                    color: (title.trim() && price) ? '#fff' : 'var(--text-muted)',
+                    fontWeight: 700, fontSize: '15px',
+                    cursor: (title.trim() && price) ? 'pointer' : 'default',
+                  }}
+                >
+                  {uploading ? 'Processing photos...' : posting ? 'Listing...' : 'List item'}
+                </button>
+              </div>
+            </motion.div>
           </>
         )}
       </AnimatePresence>
@@ -1402,10 +1498,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 }
 
 const composerInput = {
-  width: '100%', padding: '10px 12px', borderRadius: '12px',
+  width: '100%', padding: '12px 14px', borderRadius: '12px',
   border: '1.5px solid var(--app-border-soft)', background: 'var(--input-bg)',
-  fontSize: '14px', color: 'var(--text-strong)', outline: 'none',
-  boxSizing: 'border-box', marginBottom: '8px',
+  fontSize: '16px', color: 'var(--text-strong)', outline: 'none',
+  boxSizing: 'border-box', display: 'block',
+}
+
+const composerLabel = {
+  display: 'block', margin: '18px 0 6px', fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
 }
 
 export default PolyMart

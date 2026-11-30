@@ -8,15 +8,15 @@ const BRAND_PURPLE = '#7C3AED'
 // anchors every screen (main icon, the Next button always carries purple
 // in its gradient). The accent is what gives each step its own
 // personality — chosen to match the meaning, not just for variety:
-// blue for "official/verified", green for money, amber for discovery,
-// red for social warmth, cyan for conversation.
+// amber for discovery, green for money, red for social warmth, cyan for
+// conversation.
 const STEPS = [
   {
-    key: 'news',
-    eyebrow: 'Official News',
-    title: 'Straight From The Source',
-    desc: 'Campus updates posted directly by school admins. No more false circulation — if it\'s on PolyNet News, it\'s real.',
-    accent: '#1D9BF0',
+    key: 'skills',
+    eyebrow: 'Skill Search',
+    title: 'Find Skills, Not Just Posts',
+    desc: 'Search for students by what they can do — tutoring, repairs, design — and connect with the right person instantly.',
+    accent: '#F59E0B',
   },
   {
     key: 'polymart',
@@ -24,13 +24,6 @@ const STEPS = [
     title: 'A Marketplace Built For Campus',
     desc: 'Buy and sell anything with fellow students — textbooks, electronics, services — right from your phone.',
     accent: '#10B981',
-  },
-  {
-    key: 'skills',
-    eyebrow: 'Skill Search',
-    title: 'Find Skills, Not Just Posts',
-    desc: 'Search for students by what they can do — tutoring, repairs, design — and connect with the right person instantly.',
-    accent: '#F59E0B',
   },
   {
     key: 'feed',
@@ -65,29 +58,6 @@ function StepVisual({ stepKey, accent }) {
     position: 'absolute', borderRadius: '50%',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     border: '4px solid var(--page-bg)', boxShadow: '0 6px 16px rgba(0,0,0,0.15)',
-  }
-
-  if (stepKey === 'news') {
-    return (
-      <div style={ringStyle}>
-        <Icon name="megaphone" size={54} color={BRAND_PURPLE} />
-        {/* Verified badge, overlapping bottom-right — "official" cue */}
-        <div style={{ ...badgeBase, width: '46px', height: '46px', right: '-4px', bottom: '2px', background: accent }}>
-          <Icon name="check" size={20} color="#fff" strokeWidth={3.5} />
-        </div>
-        {/* Small announcement bursts, top corners */}
-        <motion.div
-          animate={{ opacity: [0.3, 0.85, 0.3] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          style={{ position: 'absolute', top: '6px', left: '-6px', width: '14px', height: '3px', borderRadius: '2px', background: accent, transform: 'rotate(-35deg)' }}
-        />
-        <motion.div
-          animate={{ opacity: [0.3, 0.85, 0.3] }}
-          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
-          style={{ position: 'absolute', top: '2px', right: '4px', width: '10px', height: '3px', borderRadius: '2px', background: accent, transform: 'rotate(35deg)' }}
-        />
-      </div>
-    )
   }
 
   if (stepKey === 'polymart') {

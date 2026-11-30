@@ -1,0 +1,674 @@
+import { useState, useEffect, useMemo } from 'react'
+import { motion } from 'framer-motion'
+import { supabase } from './supabase'
+import Icon from './Icon'
+import PublicProfileCard from './PublicProfileCard'
+import { useTheme } from './ThemeContext'
+import { getDisplayName } from './DisplayName'
+
+const FUZZY_THRESHOLD = 0.6
+const FUZZY_MIN_LENGTH = 3 // below this, only exact substring matches — live typing on 1-2 letters would match almost everything
+const MAX_CHIPS = 3
+
+// Filter chips above the Browse grid. Categories are derived from each
+// skill's icon key, so skills people type themselves are filed automatically.
+const CATEGORIES = ['All', 'Beauty', 'Tech', 'Creative', 'Food', 'Trades', 'Study', 'Services']
+const CATEGORY_BY_ICON = {
+  Beauty:   ['nails', 'hair', 'comb', 'scissors', 'sparkle', 'eye', 'needle', 'shirt'],
+  Tech:     ['phone', 'laptop', 'code', 'python', 'cpp', 'terminal', 'webpage', 'react', 'braces', 'database', 'chart'],
+  Creative: ['palette', 'camera', 'film', 'music', 'party', 'share', 'pencil', 'brush', 'mic'],
+  Food:     ['chef', 'cake'],
+  Trades:   ['flame', 'bolt', 'wrench', 'hammer', 'car', 'gear'],
+  Study:    ['book', 'doc', 'pen', 'globe'],
+  Services: ['dumbbell', 'bike', 'therapy'],
+}
+function categoryFor(icon) {
+  return Object.keys(CATEGORY_BY_ICON).find(c => CATEGORY_BY_ICON[c].includes(icon)) || 'Other'
+}
+
+// Violet-led gradients in the same family as the rest of the app's accents.
+const TILE_GRADIENTS = [
+  'linear-gradient(135deg, #7C3AED, #A855F7)',
+  'linear-gradient(135deg, #7C3AED, #EC4899)',
+  'linear-gradient(135deg, #6D28D9, #3B82F6)',
+  'linear-gradient(135deg, #A855F7, #F472B6)',
+  'linear-gradient(135deg, #5B21B6, #8B5CF6)',
+  'linear-gradient(135deg, #7C3AED, #06B6D4)',
+]
+
+
+// ── Popular skills ─────────────────────────────────────────────────────
+// Practical hustles young people actually trade. These always show in the
+// Browse grid (so it's never empty on day one); skills your users have
+// really listed are merged in and float up by how many people offer them.
+// `icon` is a key into SKILL_ICONS below; `alias` words help match what
+// people type when they add their own skill (e.g. "plaiting" -> Braiding).
+const POPULAR_SKILLS = [
+  { name: 'Nail Tech',           icon: 'nails',    alias: ['nail', 'nails', 'manicure', 'pedicure', 'acrylic'] },
+  { name: 'Braiding',            icon: 'hair',     alias: ['braid', 'plait', 'cornrow', 'weave', 'locs', 'dreadlock'] },
+  { name: 'Hair Styling',        icon: 'comb',     alias: ['hair', 'hairdress', 'salon', 'stylist', 'relax'] },
+  { name: 'Barbering',           icon: 'scissors', alias: ['barber', 'haircut', 'fade', 'shave'] },
+  { name: 'Makeup Artist',       icon: 'sparkle',  alias: ['makeup', 'make-up', 'mua', 'beauty'] },
+  { name: 'Lashes & Brows',      icon: 'eye',      alias: ['lash', 'brow', 'eyelash'] },
+  { name: 'Phone Repair',        icon: 'phone',    alias: ['phone', 'screen', 'smartphone', 'cellphone'] },
+  { name: 'Laptop Repair',       icon: 'laptop',   alias: ['laptop', 'computer repair', 'pc repair'] },
+  { name: 'Graphic Design',      icon: 'palette',  alias: ['graphic', 'logo', 'poster', 'canva', 'photoshop'] },
+  { name: 'Photography',         icon: 'camera',   alias: ['photo', 'photographer', 'photoshoot'] },
+  { name: 'Video Editing',       icon: 'film',     alias: ['video', 'editing', 'reels', 'premiere'] },
+  { name: 'Web Development',     icon: 'code',     alias: ['web', 'website', 'coding', 'developer', 'programming', 'app dev'] },
+  { name: 'Tutoring',            icon: 'book',     alias: ['tutor', 'lessons', 'teaching', 'maths', 'math', 'science'] },
+  { name: 'Assignment Typing',   icon: 'doc',      alias: ['typing', 'assignment', 'cv', 'resume', 'proofread', 'typist'] },
+  { name: 'Catering',            icon: 'chef',     alias: ['cater', 'cook', 'chef', 'meals'] },
+  { name: 'Baking',              icon: 'cake',     alias: ['bake', 'baker', 'cake', 'cupcake', 'pastry', 'scones'] },
+  { name: 'Tailoring',           icon: 'needle',   alias: ['tailor', 'sewing', 'seamstress', 'alterations', 'fashion'] },
+  { name: 'Thrift & Reselling',  icon: 'shirt',    alias: ['thrift', 'resell', 'reseller', 'clothes', 'sneakers'] },
+  { name: 'Welding',             icon: 'flame',    alias: ['weld', 'welder', 'fabrication', 'metalwork'] },
+  { name: 'Electrical Work',     icon: 'bolt',     alias: ['electric', 'electrician', 'wiring', 'solar'] },
+  { name: 'Plumbing',            icon: 'wrench',   alias: ['plumb', 'plumber', 'pipes', 'geyser'] },
+  { name: 'Carpentry',           icon: 'hammer',   alias: ['carpent', 'woodwork', 'furniture', 'joinery'] },
+  { name: 'Car Wash & Detailing',icon: 'car',      alias: ['car wash', 'carwash', 'detailing', 'valet'] },
+  { name: 'Mechanic',            icon: 'gear',     alias: ['mechanic', 'auto', 'motor', 'panel beat'] },
+  { name: 'DJ & Music',          icon: 'music',    alias: ['dj', 'music', 'producer', 'beats', 'mc', 'sound'] },
+  { name: 'Event Planning',      icon: 'party',    alias: ['event', 'decor', 'planner', 'mc', 'wedding'] },
+  { name: 'Social Media',        icon: 'share',    alias: ['social', 'instagram', 'tiktok', 'content', 'marketing'] },
+  { name: 'Writing',             icon: 'pen',      alias: ['writer', 'copywriting', 'essay', 'blog', 'poetry'] },
+  { name: 'Fitness Coaching',    icon: 'dumbbell', alias: ['fitness', 'gym', 'trainer', 'workout', 'coach'] },
+  { name: 'Delivery & Errands',  icon: 'bike',     alias: ['delivery', 'errand', 'courier', 'runner'] },
+]
+
+// Tiny inline line-icons (24x24 grid, stroke only) so this screen has no
+// dependency on which names Icon.jsx happens to support.
+const SKILL_ICONS = {
+  nails:    <><rect x="7" y="11" width="10" height="10" rx="2.5" /><path d="M9.5 11V8h5v3M11 8V3h2v5" /></>,
+  hair:     <><path d="M6 3l6 3.5L18 3M6 8.5l6 3.5 6-3.5M6 14l6 3.5 6-3.5" /><path d="M10 20l2 1.5 2-1.5" /></>,
+  comb:     <><rect x="3" y="8" width="18" height="6" rx="1.5" /><path d="M6 14v4M9 14v4M12 14v4M15 14v4M18 14v4" /></>,
+  scissors: <><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><path d="M8 7.5 20 18M8 16.5 20 6" /></>,
+  sparkle:  <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" /></>,
+  eye:      <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  phone:    <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></>,
+  laptop:   <><rect x="4" y="5" width="16" height="11" rx="1.5" /><path d="M2 20h20" /></>,
+  palette:  <><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.6-2.5H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10" cy="7.5" r="1" /><circle cx="14.5" cy="7.5" r="1" /></>,
+  camera:   <><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></>,
+  film:     <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>,
+  code:     <><path d="M8 7l-5 5 5 5" /><path d="M16 7l5 5-5 5" /><path d="M13.5 5l-3 14" /></>,
+  book:     <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" /><path d="M4 5.5v16" /><path d="M9 8h7" /></>,
+  doc:      <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
+  chef:     <><path d="M7 14a4 4 0 0 1-.5-7.9A5 5 0 0 1 16.5 6 4 4 0 0 1 17 14z" /><path d="M7 14v6h10v-6M7 17h10" /></>,
+  cake:     <><path d="M4 20h16v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z" /><path d="M4 16c2 1.5 3.5 1.5 5 0s3-1.5 5 0 3.5 1.5 6 0" /><path d="M12 12V8M12 5.5v.5" /></>,
+  needle:   <><path d="M12 7a2.5 2.5 0 1 0-2.5-2.5" /><path d="M12 7v2.2L3.4 15.6A1.2 1.2 0 0 0 4.1 18h15.8a1.2 1.2 0 0 0 .7-2.4L12 9.2" /></>,
+  shirt:    <><path d="M8 3L3 6l2.5 4L8 9v12h8V9l2.5 1L21 6l-5-3a4 4 0 0 1-8 0z" /></>,
+  flame:    <><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3.5-7-.5 1.5-1.5 2.5-2.5 3 .3-3-1-6-3-8-.5 3-3 5-4 7.5C4.5 12.5 5 22 12 22z" /></>,
+  bolt:     <><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></>,
+  wrench:   <><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></>,
+  hammer:   <><path d="M14 4l6 6-3 3-6-6z" /><path d="M12.5 8.5L4 17a2 2 0 0 0 3 3l8.5-8.5" /></>,
+  car:      <><path d="M5 17H3v-5l2-5h14l2 5v5h-2" /><path d="M3 12h18M9.5 17h5" /><circle cx="7.5" cy="17" r="2" /><circle cx="16.5" cy="17" r="2" /></>,
+  gear:     <><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6.5" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" /></>,
+  music:    <><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
+  party:    <><path d="M3 21l5-14 9 9z" /><path d="M14 4v2M19 7h2M18 12l2-1M10 3l1 1.5" /></>,
+  share:    <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" /></>,
+  pen:      <><path d="M20.5 3.5C12 3.5 7 8 7 15l-3.5 5.5L9 17c7 0 11.5-5 11.5-13.5z" /><path d="M8 16l8-8" /></>,
+  dumbbell: <><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" /></>,
+  bike:     <><circle cx="6" cy="16" r="3.5" /><circle cx="18" cy="16" r="3.5" /><path d="M6 16l4-8h5l3 8M10 8H8M13 12h5" /></>,
+  python:   <><g transform="translate(12 12) scale(1.15) translate(-12 -12)"><path d="M7 9V6a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v3.5a2 2 0 0 1-2 2H9.5A2.5 2.5 0 0 0 7 14v1" /><path d="M17 15v3a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3v-3.5a2 2 0 0 1 2-2h4.5A2.5 2.5 0 0 0 17 10V9" /><circle cx="10.5" cy="6" r=".6" /><circle cx="13.5" cy="18" r=".6" /></g></>,
+  cpp:      <><path d="M13 8.7a6 6 0 1 0 0 6.6" /><path d="M17 10.7v2.6M15.7 12h2.6M21 10.7v2.6M19.7 12h2.6" /></>,
+  terminal: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 10l3 2-3 2M12 15h5" /></>,
+  webpage:  <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18" /><path d="M10 12.5l-2 2 2 2M14 12.5l2 2-2 2" /></>,
+  react:    <><circle cx="12" cy="12" r="1.5" /><ellipse cx="12" cy="12" rx="10" ry="4" /><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)" /><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)" /></>,
+  braces:   <><path d="M9 4c-2 0-3 1-3 3v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 2 1 3 3 3" /><path d="M15 4c2 0 3 1 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 2-1 3-3 3" /></>,
+  database: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" /><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>,
+  pencil:   <><path d="M16 3l5 5L8 21H3v-5z" /><path d="M13 6l5 5" /></>,
+  brush:    <><path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L12 16l-3-3z" /><path d="M9 13c-2.5 0-4 1.5-4 4 0 1.5-1 2.5-2 3 3 1 7 .5 8-2 .5-1 .5-3-2-5z" /></>,
+  therapy:  <><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z" /><path d="M12 15.5s-3.5-2-3.5-4.5a2 2 0 0 1 3.5-1.3 2 2 0 0 1 3.5 1.3c0 2.5-3.5 4.5-3.5 4.5z" /></>,
+  chart:    <><path d="M3 3v18h18" /><path d="M7 16v-4M12 16V8M17 16v-7" /></>,
+  globe:    <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z" /></>,
+  mic:      <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
+  star:     <><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></>,
+}
+
+function SkillGlyph({ icon, size = 34 }) {
+  return (
+    <svg
+      viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#fff"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      style={{ position: 'relative', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.2))' }}
+    >
+      {SKILL_ICONS[icon] || SKILL_ICONS.star}
+    </svg>
+  )
+}
+
+// Keyword rules for skills people type themselves (anything not in the
+// catalog above). Checked in order, first match wins, so keep specific
+// rules (e.g. JavaScript) above broader ones (e.g. Java).
+const ICON_RULES = [
+  [/python|\bpy\b|django|flask|pandas/, 'python'],
+  [/c\+\+|\bcpp\b|^c$|arduino|embedded/, 'cpp'],
+  [/react|next\.?js|redux|vue|angular|svelte/, 'react'],
+  [/javascript|\bjs\b|typescript|\bts\b|node|jquery|json/, 'braces'],
+  [/html|css|sass|tailwind|bootstrap|front-?end/, 'webpage'],
+  [/sql|database|mongo|supabase|firebase/, 'database'],
+  [/\bjava\b|c#|csharp|php|bash|shell|linux|\bgo\b|golang|rust|kotlin|swift|programm|software|coding|backend|back-end/, 'terminal'],
+  [/draw|sketch|illustrat|cartoon|anime|pencil/, 'pencil'],
+  [/paint|\bart\b|artist|portrait|mural|calligraph|craft/, 'brush'],
+  [/therap|counsel|psycholog|mental|wellness|mindful|life coach|mentor/, 'therapy'],
+  [/excel|spreadsheet|data|account|bookkeep|statistic|financ|analytic/, 'chart'],
+  [/language|translat|english|french|shona|ndebele|spanish|chinese|portuguese/, 'globe'],
+  [/\bsing|vocal|podcast|voice|\brap(per)?\b|radio/, 'mic'],
+]
+
+// Pick the icon for any skill name: exact catalog match first, then the
+// keyword rules above, then a loose match on the catalog's alias words, then
+// a generic star.
+function iconForSkill(name) {
+  const lower = name.toLowerCase()
+  const exact = POPULAR_SKILLS.find(p => p.name.toLowerCase() === lower)
+  if (exact) return exact.icon
+  const rule = ICON_RULES.find(([re]) => re.test(lower))
+  if (rule) return rule[1]
+  const loose = POPULAR_SKILLS.find(p => p.alias.some(a => lower.includes(a)))
+  return loose ? loose.icon : 'star'
+}
+
+// Stable gradient per skill name, so a skill always keeps the same colour.
+function gradientFor(name) {
+  let h = 0
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return TILE_GRADIENTS[h % TILE_GRADIENTS.length]
+}
+
+// Fraction of the query's letters that can be found in the target (each
+// target letter used at most once) — typo-tolerant matching without needing
+// a full fuzzy-search library.
+function letterOverlapRatio(query, target) {
+  const q = query.toLowerCase()
+  const remaining = target.toLowerCase().split('')
+  let matches = 0
+  for (const ch of q) {
+    const idx = remaining.indexOf(ch)
+    if (idx !== -1) {
+      matches++
+      remaining.splice(idx, 1)
+    }
+  }
+  return matches / q.length
+}
+
+function Avatar({ url, name, size = 46 }) {
+  const initials = (name || 'S').split(' ').map(n => n[0]).slice(0, 2).join('')
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
+      background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    }}>
+      {url ? (
+        <img src={url} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      ) : (
+        <span style={{ color: 'var(--app-accent)', fontWeight: 700, fontSize: size * 0.36 }}>{initials}</span>
+      )}
+    </div>
+  )
+}
+
+function SkillSearch({ session, onStartChat }) {
+  const { isDark } = useTheme()
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [query, setQuery] = useState('')
+  const [viewingProfileId, setViewingProfileId] = useState(null)
+  const [activeCat, setActiveCat] = useState('All')
+  const [sortBy, setSortBy] = useState('match') // 'match' | 'year-desc' | 'year-asc' | 'recs'
+  const [recCounts, setRecCounts] = useState({}) // userId -> number of recommendations
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  // Same colour logic PolyMart and Feed use, so this tab sits in the family.
+  const headerBg = isDark ? '#000000' : '#FFFFFF'
+  const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
+  const areaBg = isDark ? 'var(--page-bg)' : '#F5F4FA'
+
+  // One fetch on arrival; searching and browsing are then instant, in-memory.
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const [{ data, error }, countsRes] = await Promise.all([
+        supabase
+          .from('skills')
+          .select('user_id, skill_name, profiles(full_name, department, year_of_study, avatar_url, is_admin, admin_title)')
+          .limit(1000),
+        supabase.from('recommendation_counts').select('recommended_id, total'),
+      ])
+      if (cancelled) return
+      // Recommendation counts are a bonus: if they fail to load, search still works.
+      if (countsRes.error) console.error('Error loading recommendation counts:', countsRes.error.message)
+      else setRecCounts(Object.fromEntries((countsRes.data || []).map(r => [r.recommended_id, r.total])))
+      if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
+      setRows(data || [])
+      setLoading(false)
+    }
+    load()
+    return () => { cancelled = true }
+  }, [reloadKey])
+
+  const others = useMemo(
+    () => rows.filter(r => r.skill_name && r.user_id !== session.user.id),
+    [rows, session.user.id]
+  )
+
+  // Browse grid: the popular catalog plus anything people have really
+  // listed. Real skills are matched to a catalog entry by name or alias, so
+  // "plaiting" counts toward Braiding instead of making a duplicate tile.
+  // Ordered by how many people offer each skill, then catalog order.
+  const browseSkills = useMemo(() => {
+    const tiles = POPULAR_SKILLS.map((p, i) => ({
+      name: p.name, icon: p.icon, order: i, users: new Set(),
+      terms: [p.name.toLowerCase(), ...p.alias],
+    }))
+    const extras = new Map()
+    others.forEach(r => {
+      const name = r.skill_name.trim()
+      if (!name) return
+      const lower = name.toLowerCase()
+      const home = tiles.find(t => t.terms.some(term => lower === term || lower.includes(term)))
+      if (home) { home.users.add(r.user_id); return }
+      const entry = extras.get(lower) || { name, icon: iconForSkill(name), order: 1000, users: new Set(), terms: [] }
+      entry.users.add(r.user_id)
+      extras.set(lower, entry)
+    })
+    return [...tiles, ...extras.values()]
+      .map(t => ({ name: t.name, icon: t.icon, order: t.order, count: t.users.size }))
+      .sort((a, b) => b.count - a.count || a.order - b.order || a.name.localeCompare(b.name))
+  }, [others])
+
+  const trimmed = query.trim()
+
+  const visibleSkills = useMemo(
+    () => activeCat === 'All' ? browseSkills : browseSkills.filter(sk => categoryFor(sk.icon) === activeCat),
+    [browseSkills, activeCat]
+  )
+
+  function openSkill(name) {
+    setQuery(name)
+  }
+
+  function retryLoad() {
+    setLoadError(false)
+    setLoading(true)
+    setReloadKey(k => k + 1)
+  }
+
+  const results = useMemo(() => {
+    if (!trimmed) return []
+    const lower = trimmed.toLowerCase()
+    const useFuzzy = trimmed.length >= FUZZY_MIN_LENGTH
+    // If the query points at a catalog skill (a tapped tile, or an alias word
+    // like "nails"), people who listed any of that skill's related words match too.
+    const related = POPULAR_SKILLS.find(p =>
+      p.name.toLowerCase() === lower || (lower.length >= 3 && p.alias.includes(lower))
+    )
+    const relatedTerms = related ? [related.name.toLowerCase(), ...related.alias] : []
+    const byUser = new Map()
+    others.forEach(row => {
+      const rowLower = row.skill_name.toLowerCase()
+      const isSubstring = rowLower.includes(lower) || relatedTerms.some(t => rowLower.includes(t))
+      const overlap = useFuzzy ? letterOverlapRatio(trimmed, row.skill_name) : 0
+      if (!isSubstring && overlap < FUZZY_THRESHOLD) return
+      const score = isSubstring ? 1 : overlap
+      let entry = byUser.get(row.user_id)
+      if (!entry) {
+        entry = {
+          userId: row.user_id,
+          name: getDisplayName(row.profiles),
+          department: row.profiles?.department || '',
+          year: Number(row.profiles?.year_of_study) || null,
+          recs: recCounts[row.user_id] || 0,
+          avatar: row.profiles?.avatar_url || null,
+          skills: [],
+          best: 0,
+        }
+        byUser.set(row.user_id, entry)
+      }
+      if (!entry.skills.some(sk => sk.name === row.skill_name)) {
+        entry.skills.push({ name: row.skill_name, score })
+      }
+      entry.best = Math.max(entry.best, score)
+    })
+    return Array.from(byUser.values())
+      .map(e => ({ ...e, skills: e.skills.sort((a, b) => b.score - a.score) }))
+      .sort((a, b) => {
+        if (sortBy === 'recs' && a.recs !== b.recs) return b.recs - a.recs
+        if (sortBy === 'year-desc' || sortBy === 'year-asc') {
+          // People with no year saved always go to the bottom.
+          if (a.year === null && b.year !== null) return 1
+          if (b.year === null && a.year !== null) return -1
+          if (a.year !== b.year) return sortBy === 'year-desc' ? b.year - a.year : a.year - b.year
+        }
+        return b.best - a.best || a.name.localeCompare(b.name)
+      })
+  }, [trimmed, others, sortBy, recCounts])
+
+  function handleMessageUser({ id, name, avatar }) {
+    onStartChat?.({
+      listingId: null,
+      listingTitle: null,
+      sellerId: id,
+      sellerName: name,
+      sellerAvatar: avatar,
+    })
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+      {/* Fixed title block — same structure as PolyMart's and Feed's. */}
+      <div style={{
+        padding: '18px 20px 14px', background: headerBg,
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120, textAlign: 'left',
+      }}>
+        <h1 style={{
+          margin: 0,
+          fontFamily: "'Baloo 2', -apple-system, BlinkMacSystemFont, sans-serif",
+          fontSize: '26px', fontWeight: 800, letterSpacing: '-0.4px',
+          background: 'linear-gradient(120deg, #7C3AED 0%, #A855F7 45%, #C084FC 100%)',
+          WebkitBackgroundClip: 'text', backgroundClip: 'text',
+          WebkitTextFillColor: 'transparent', color: 'transparent', display: 'inline-block',
+        }}>
+          Skills
+        </h1>
+        <p style={{ margin: '2px 0 0', fontSize: '11px', color: headerSubtitleColor, fontWeight: 600 }}>
+          Find someone who can help
+        </p>
+      </div>
+
+      <div style={{ background: areaBg, minHeight: '100vh', paddingTop: '78px', paddingBottom: '90px' }}>
+        <div style={{ padding: '12px 20px 6px' }}>
+          <div style={{ position: 'relative' }}>
+            <div style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
+              <Icon name="search" size={15} color="var(--text-muted)" />
+            </div>
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
+              aria-label="Search skills"
+              autoComplete="off"
+              enterKeyHint="search"
+              placeholder="Search a skill, e.g. graphic design"
+              style={{
+                width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
+                border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
+                fontSize: '13.5px', outline: 'none', boxSizing: 'border-box', color: 'var(--text-strong)',
+              }}
+            />
+            {query && (
+              <div
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', cursor: 'pointer', display: 'flex', padding: '5px' }}
+              >
+                <Icon name="x" size={16} color="var(--text-muted)" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {loading ? (
+          <div style={{ padding: '14px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+            {[0, 1, 2, 3, 4, 5].map(i => (
+              <div key={i} style={{
+                height: '118px', borderRadius: '16px', background: 'var(--card-bg)',
+                border: '1px solid var(--app-border)', animation: `skillSkelPulse 1.4s ease-in-out ${i * 0.1}s infinite`,
+              }} />
+            ))}
+          </div>
+        ) : loadError ? (
+          <div style={{ textAlign: 'center', padding: '70px 30px' }}>
+            <p style={{ color: 'var(--text-strong)', fontSize: '15px', fontWeight: 700, margin: 0 }}>Couldn’t load skills</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '12.5px', margin: '6px 0 0' }}>Check your connection and try again.</p>
+            <div
+              role="button" tabIndex={0} onClick={retryLoad}
+              onKeyDown={e => { if (e.key === 'Enter') retryLoad() }}
+              style={{
+                display: 'inline-block', marginTop: '16px', padding: '10px 22px', borderRadius: '999px',
+                background: 'linear-gradient(135deg, #7C3AED, #A855F7)', color: '#fff',
+                fontSize: '13px', fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              Try again
+            </div>
+          </div>
+        ) : !trimmed ? (
+            <>
+              <div className="skill-cats" style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '12px 20px 12px', scrollbarWidth: 'none' }}>
+                {CATEGORIES.map(c => {
+                  const active = c === activeCat
+                  return (
+                    <div
+                      key={c} role="button" tabIndex={0} onClick={() => setActiveCat(c)}
+                      onKeyDown={e => { if (e.key === 'Enter') setActiveCat(c) }}
+                      style={{
+                        flexShrink: 0, padding: '7px 14px', borderRadius: '999px', fontSize: '12px', fontWeight: 700,
+                        cursor: 'pointer',
+                        border: active ? '1.5px solid transparent' : '1.5px solid var(--app-border)',
+                        background: active ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--card-bg)',
+                        color: active ? '#fff' : 'var(--text-strong)',
+                      }}
+                    >
+                      {c}
+                    </div>
+                  )
+                })}
+              </div>
+              <div style={{ padding: '0 20px 16px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+                {visibleSkills.map(sk => (
+                  <motion.div
+                    key={sk.name}
+                    whileTap={{ scale: 0.97 }}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openSkill(sk.name)}
+                    onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
+                    style={{
+                      background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden',
+                      border: '1px solid var(--app-border)', cursor: 'pointer', boxShadow: 'var(--shadow-card)',
+                    }}
+                  >
+                    <div style={{
+                      position: 'relative', height: '70px', overflow: 'hidden', background: gradientFor(sk.name),
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <div style={{ position: 'absolute', right: '-14px', bottom: '-22px', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)' }} />
+                      <div style={{ position: 'absolute', left: '-10px', top: '-16px', width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.10)' }} />
+                      <SkillGlyph icon={sk.icon} />
+                    </div>
+                    <div style={{ padding: '9px 10px 10px' }}>
+                      <div style={{
+                        fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }}>
+                        {sk.name}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {sk.count === 0 ? 'Be the first' : `${sk.count} ${sk.count === 1 ? 'person' : 'people'}`}
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </>
+        ) : results.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '70px 30px' }}>
+            <Icon name="search" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No one found with that skill yet</p>
+            <p
+              onClick={() => setQuery('')}
+              style={{ color: 'var(--app-accent)', fontSize: '12.5px', fontWeight: 700, margin: '10px 0 0', cursor: 'pointer' }}
+            >
+              Browse all skills
+            </p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '11.5px', margin: '26px 0 8px' }}>Or try one of these</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
+              {browseSkills.slice(0, 6).map(sk => (
+                <span
+                  key={sk.name} role="button" tabIndex={0} onClick={() => openSkill(sk.name)}
+                  onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
+                  style={{
+                    padding: '5px 12px', borderRadius: '999px', background: 'var(--app-accent-soft)',
+                    color: 'var(--app-accent)', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
+                  }}
+                >
+                  {sk.name}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* One slim row: a round back button on the left, sort on the right */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 20px 12px' }}>
+              <div
+                role="button" tabIndex={0} aria-label="Back to all skills"
+                onClick={() => setQuery('')}
+                onKeyDown={e => { if (e.key === 'Enter') setQuery('') }}
+                style={{
+                  width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', flexShrink: 0,
+                  background: 'var(--card-bg)', border: '1px solid var(--app-border)', color: 'var(--text-strong)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 5l-7 7 7 7" />
+                </svg>
+              </div>
+              <div
+                role="button" tabIndex={0}
+                aria-label="Change sort order"
+                onClick={() => setSortBy(v => v === 'match' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : v === 'year-asc' ? 'recs' : 'match')}
+                onKeyDown={e => { if (e.key === 'Enter') setSortBy(v => v === 'match' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : v === 'year-asc' ? 'recs' : 'match') }}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '6px',
+                  padding: '8px 13px', borderRadius: '999px', cursor: 'pointer', flexShrink: 0,
+                  background: sortBy === 'match' ? 'var(--card-bg)' : 'var(--app-accent-soft)',
+                  border: sortBy === 'match' ? '1px solid var(--app-border)' : '1px solid transparent',
+                  color: sortBy === 'match' ? 'var(--text-strong)' : 'var(--app-accent)',
+                  fontSize: '12px', fontWeight: 700,
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />
+                </svg>
+                {sortBy === 'match' ? 'Best match' : sortBy === 'year-desc' ? 'Highest year' : sortBy === 'year-asc' ? 'Lowest year' : 'Most recommended'}
+              </div>
+            </div>
+
+            <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {results.map((r, idx) => (
+                <motion.div
+                  key={r.userId}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.24) }}
+                  onClick={() => setViewingProfileId(r.userId)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '14px', padding: '14px',
+                    background: 'var(--card-bg)', borderRadius: '18px', cursor: 'pointer',
+                    border: '1px solid var(--app-border)', boxShadow: 'var(--shadow-card)',
+                  }}
+                >
+                  <Avatar url={r.avatar} name={r.name} size={54} />
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    {/* Name, with the trust badge on the same line */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{
+                        minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        fontWeight: 800, fontSize: '15px', color: 'var(--text-strong)',
+                      }}>
+                        {r.name}
+                      </span>
+                      {r.recs > 0 && (
+                        <span style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap', color: '#16A34A', fontSize: '11px', fontWeight: 700 }}>
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" />
+                            <path d="M8.5 12l2.5 2.5 4.5-5" />
+                          </svg>
+                          {r.recs} recommended
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Year of study + department, on one tidy line */}
+                    {(r.year || r.department) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '5px', minWidth: 0 }}>
+                        {r.year && (
+                          <span style={{
+                            flexShrink: 0, padding: '1px 8px', borderRadius: '6px', fontSize: '10.5px', fontWeight: 800,
+                            background: 'var(--page-bg)', border: '1px solid var(--app-border-soft)', color: 'var(--text-strong)',
+                          }}>
+                            Year {r.year}
+                          </span>
+                        )}
+                        {r.department && (
+                          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-muted)' }}>
+                            {r.department}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Skills, matched one highlighted */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '10px' }}>
+                      {r.skills.slice(0, MAX_CHIPS).map(sk => (
+                        <span key={sk.name} style={{
+                          padding: '3px 10px', borderRadius: '999px',
+                          background: sk.score >= 1 ? 'var(--app-accent-soft)' : 'transparent',
+                          border: sk.score >= 1 ? '1px solid transparent' : '1px solid var(--app-border)',
+                          color: sk.score >= 1 ? 'var(--app-accent)' : 'var(--text-muted)',
+                          fontSize: '11px', fontWeight: 700,
+                        }}>
+                          {sk.name}
+                        </span>
+                      ))}
+                      {r.skills.length > MAX_CHIPS && (
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', alignSelf: 'center' }}>
+                          +{r.skills.length - MAX_CHIPS}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--text-muted)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, opacity: 0.55 }}>
+                    <path d="M9 5l7 7-7 7" />
+                  </svg>
+                </motion.div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {viewingProfileId && (
+        // Same wrapper Feed uses: touchAction 'none' stops a finger dragging
+        // over the card (or its backdrop) from scrolling the page behind it.
+        <div style={{ touchAction: 'none' }}>
+          <PublicProfileCard
+            userId={viewingProfileId}
+            session={session}
+            onClose={() => setViewingProfileId(null)}
+            onMessage={handleMessageUser}
+          />
+        </div>
+      )}
+
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap');
+        .skill-cats::-webkit-scrollbar { display: none; }
+        @keyframes skillSkelPulse {
+          0%, 100% { opacity: 0.55; }
+          50% { opacity: 1; }
+        }
+      `}</style>
+    </div>
+  )
+}
+
+export default SkillSearch

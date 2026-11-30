@@ -27,11 +27,28 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, serviceRoleKey)
+    const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')
+    const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')
+    const vapidContact = Deno.env.get('VAPID_CONTACT') ?? 'mailto:noreply@polynet.co.zw'
+
+    if (!vapidPublicKey || !vapidPrivateKey) {
+      console.error('[push] Missing VAPID env config', {
+        hasPublicKey: !!vapidPublicKey,
+        hasPrivateKey: !!vapidPrivateKey,
+      })
+      return new Response(JSON.stringify({ error: 'Missing VAPID config' }), { status: 500 })
+    }
+
+    console.log('[push] Sending notification', {
+      user_id: user_id ?? 'all',
+      title: title || 'PolyNet',
+      subscribers: 'resolved-from-db',
+    })
 
     webpush.setVapidDetails(
-      'mailto:noreply@polynet.co.zw',
-      Deno.env.get('VAPID_PUBLIC_KEY')!,
-      Deno.env.get('VAPID_PRIVATE_KEY')!
+      vapidContact,
+      vapidPublicKey,
+      vapidPrivateKey
     )
 
     let subsQuery = supabase
@@ -70,14 +87,25 @@ Deno.serve(async (req) => {
           payload
         )
         sent++
-      } catch (err) {
+      } catch (err: any) {
+        const statusCode = err?.statusCode ?? err?.response?.status ?? err?.status ?? 'unknown'
+        const body = err?.body ?? err?.response?.body ?? 'No response body'
+        const endpoint = sub.endpoint ? sub.endpoint.replace(/https?:\/\/[^/]+/, 'https://[redacted]') : 'missing'
+
         // 404/410 means the subscription is dead (browser data cleared,
         // uninstalled, etc.) — safe to clean it up so it stops being
         // retried forever.
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
+        if (statusCode === 404 || statusCode === 410) {
           deadIds.push(sub.id)
+          console.warn('[push] Subscription dead, removing it', { id: sub.id, endpoint })
         } else {
-          console.error('Push failed for', sub.id, err?.message)
+          console.error('[push] Push failed', {
+            id: sub.id,
+            endpoint,
+            statusCode,
+            body: typeof body === 'string' ? body.slice(0, 1000) : body,
+            message: err?.message,
+          })
         }
       }
     }))
@@ -87,7 +115,12 @@ Deno.serve(async (req) => {
     }
 
     return new Response(JSON.stringify({ sent, removed: deadIds.length }), { status: 200 })
-  } catch (err) {
+  } catch (err: any) {
+    console.error('[push] Function error', {
+      message: err?.message,
+      status: err?.status,
+      stack: err?.stack,
+    })
     return new Response(JSON.stringify({ error: String(err) }), { status: 500 })
   }
 })
