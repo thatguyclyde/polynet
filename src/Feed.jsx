@@ -565,6 +565,8 @@ function Feed({ session, onStartChat }) {
 
     if (scope === 'all') query = query.eq('shared_all', true)
     else if (myRegion) query = query.eq('region', myRegion)
+    // Posts disappear after 7 days (admin posts never expire).
+    query = query.or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     const { data, error } = await query
 
     if (error) console.error('Error fetching posts:', error.message)
@@ -919,6 +921,12 @@ function Feed({ session, onStartChat }) {
       </div>
     </div>
   ) : null
+
+  const expiryNote = (
+    <p style={{ margin: '12px 0 0', textAlign: 'center', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+      {isAdmin ? 'Admin posts never expire' : 'Posts disappear after 7 days'}
+    </p>
+  )
 
   const filteredPosts = activeFilter === 'all' ? posts : posts.filter(p => p.post_type === activeFilter)
 
@@ -1425,6 +1433,7 @@ function Feed({ session, onStartChat }) {
                           </div>
 
                           {shareToggle}
+{expiryNote}
 
                           <button
                             onClick={handlePost}
@@ -1471,6 +1480,7 @@ function Feed({ session, onStartChat }) {
                       </div>
 
                       {shareToggle}
+{expiryNote}
 
                       <button
                         onClick={handlePost}

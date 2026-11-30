@@ -56,6 +56,16 @@ export function usePushNotifications(session) {
       }
 
       const registration = await navigator.serviceWorker.ready
+
+      // Remove any old subscription first. A subscription made with a different
+      // VAPID key makes subscribe() fail, so start clean every time.
+      const stale = await registration.pushManager.getSubscription()
+      if (stale) {
+        console.log('[push] removing old subscription', stale.endpoint)
+        await supabase.from('push_subscriptions').delete().eq('endpoint', stale.endpoint)
+        await stale.unsubscribe()
+      }
+
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
