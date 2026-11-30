@@ -29,6 +29,16 @@ export async function createNotification({
   return { data, error }
 }
 
+// Midnight at the start of today on the user's device, as an ISO string.
+function startOfTodayISO() {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
+// What the user sees: every unread notification (however old), plus ones they
+// opened TODAY. A notification opened on an earlier day is gone. Rows marked
+// read before read_at existed have no read_at, so they stay hidden too.
 export async function fetchNotifications(userId, limit = 20) {
   if (!userId) return { data: [], error: null }
 
@@ -36,6 +46,7 @@ export async function fetchNotifications(userId, limit = 20) {
     .from('notifications')
     .select('*')
     .eq('user_id', userId)
+    .or(`read.eq.false,read_at.gte.${startOfTodayISO()}`)
     .order('created_at', { ascending: false })
     .limit(limit)
 
@@ -47,7 +58,7 @@ export async function markNotificationsRead(userId) {
 
   const { error } = await supabase
     .from('notifications')
-    .update({ read: true })
+    .update({ read: true, read_at: new Date().toISOString() })
     .eq('user_id', userId)
     .eq('read', false)
 
