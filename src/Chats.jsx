@@ -307,6 +307,23 @@ async function isBlockedEitherWay(myId, otherId) {
   return (data || []).length > 0
 }
 
+// Saves the last few messages of a conversation at the moment it is reported.
+// Only what the reporter chose to report reaches the moderator, and it stays
+// readable even if messages are deleted afterwards.
+async function chatReportSnapshot(conversationId) {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('sender_id, content, created_at')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(10)
+  if (error) {
+    console.error('Error building chat report snapshot:', error.message)
+    return null
+  }
+  return { messages: (data || []).filter(m => m.content).reverse() }
+}
+
 async function insertListingReferenceIfNeeded(conversationId, myId, listingId, listingTitle, listingImage) {
   if (!listingId) return
 
@@ -625,14 +642,15 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     setReportChatTarget(null)
     if (!c) return
     const { otherUserId } = otherPartyOf(c, session.user.id)
-    supabase.from('reports').insert({
+    chatReportSnapshot(c.id).then(snapshot => supabase.from('reports').insert({
       target_type: 'chat',
       target_id: c.id,
       reporter_id: session.user.id,
       reason,
       context_preview: c.last_message ? c.last_message.slice(0, 140) : null,
       context_author_id: otherUserId,
-    }).then(({ error }) => {
+      content_snapshot: snapshot,
+    })).then(({ error }) => {
       if (error) console.error('Error submitting report:', error.message)
     })
     setInfoNotice({ title: 'Reported', body: 'Thank you for helping keep our community safe.' })
@@ -1075,14 +1093,15 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
 
   function submitChatReport(reason) {
     setReportSheetOpen(false)
-    supabase.from('reports').insert({
+    chatReportSnapshot(conversation.id).then(snapshot => supabase.from('reports').insert({
       target_type: 'chat',
       target_id: conversation.id,
       reporter_id: session.user.id,
       reason,
       context_preview: `Chat with ${conversation.otherName}`,
       context_author_id: conversation.otherUserId,
-    }).then(({ error }) => {
+      content_snapshot: snapshot,
+    })).then(({ error }) => {
       if (error) console.error('Error submitting report:', error.message)
     })
     setInfoNotice({ title: 'Reported', body: 'Thank you for helping keep our community safe.' })

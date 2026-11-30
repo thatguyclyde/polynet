@@ -841,6 +841,9 @@ function Feed({ session, onStartChat }) {
       reason,
       context_preview: (post?.content || '').slice(0, 140) || null,
       context_author_id: post?.author_id || null,
+      // Full copy of what was reported, so a moderator can still see it
+      // even if the author deletes the post afterwards.
+      content_snapshot: post ? { text: post.content || '', image_url: post.image_url || null } : null,
     })
     if (error) console.error('Error submitting report:', error.message)
     setReportedNotice(true)
