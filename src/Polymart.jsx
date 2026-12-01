@@ -492,6 +492,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const [listings, setListings] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeCat, setActiveCat] = useState('all')
+  const [showCatMenu, setShowCatMenu] = useState(false)
   const [search, setSearch] = useState('')
   const [showComposer, setShowComposer] = useState(false)
   const [selectedListing, setSelectedListing] = useState(null)
@@ -777,6 +778,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     if (error) console.error('Error submitting report:', error.message)
     setReportedNotice(true)
   }
+
+  const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
   const filtered = listings.filter(l => {
     const matchesCat = activeCat === 'all' || l.category === activeCat
@@ -1402,46 +1405,99 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             </button>
           </div>
 
-          {/* Category filter chips — scrolls away with the page.
-              App.jsx's page-swipe-to-change-tab gesture is driven by Framer
-              Motion's drag="x" on the page wrapper, which listens for native
-              Pointer Events (pointerdown/pointermove), not touch events. A
-              finger landing on the gaps between chips — not just the chips
-              themselves — was bubbling pointerdown up to that wrapper and
-              getting mistaken for a tab-swipe. Stopping propagation on the
-              pointer events (plus touchAction so the browser itself commits
-              to horizontal panning here) keeps the gesture local to this row. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerMove={(e) => e.stopPropagation()}
-            onPointerUp={(e) => e.stopPropagation()}
-            style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '2px', flex: 1, minWidth: 0, touchAction: 'pan-x' }}
-          >
-            {CATEGORIES.map(cat => {
-              const isActive = activeCat === cat.id
-              return (
-                <div
-                  key={cat.id}
-                  onClick={() => setActiveCat(cat.id)}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '4px',
-                    padding: '6px 10px', borderRadius: '16px', fontSize: '11.5px', fontWeight: 600,
-                    whiteSpace: 'nowrap', cursor: 'pointer',
-                    border: isActive ? `1.5px solid ${FILTER_PURPLE_EDGE}` : `1.5px solid ${filterInactiveBorder}`,
-                    background: isActive ? FILTER_ACTIVE_BG : 'transparent',
-                    color: isActive ? FILTER_ACTIVE_TEXT : filterInactiveText,
-                    transition: 'border-color 0.15s, background 0.15s, color 0.15s',
-                  }}
+          {/* Row 2: one category button (with an arrow) that opens a scrolling
+              list of every category, and the campus switch right next to it.
+              Both sit on the left; the right side stays empty so My Listings
+              above keeps its own space. Pointer events are stopped on the
+              menu so opening or scrolling it is never mistaken for the page's
+              swipe-to-change-tab gesture. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={showCatMenu}
+                onClick={() => setShowCatMenu(v => !v)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '6px',
+                  padding: '7px 10px 7px 12px', borderRadius: '16px', fontSize: '12px', fontWeight: 700,
+                  whiteSpace: 'nowrap', cursor: 'pointer',
+                  border: `1.5px solid ${FILTER_PURPLE_EDGE}`,
+                  background: FILTER_ACTIVE_BG, color: FILTER_ACTIVE_TEXT,
+                }}
+              >
+                <Icon name={activeCatObj.icon} size={12} color={FILTER_ACTIVE_TEXT} />
+                {activeCatObj.label}
+                <svg
+                  viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                  style={{ transform: showCatMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}
                 >
-                  <Icon name={cat.icon} size={12} color={isActive ? FILTER_ACTIVE_TEXT : filterInactiveText} />
-                  {cat.label}
-                </div>
-              )
-            })}
-          </div>
-          {/* Campus switch pinned to the far right, outside the scrolling chips */}
-          <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+
+              <AnimatePresence>
+                {showCatMenu && (
+                  <>
+                    <motion.div
+                      key="cat-menu-backdrop"
+                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      onClick={() => setShowCatMenu(false)}
+                      style={{ position: 'fixed', inset: 0, zIndex: 40 }}
+                    />
+                    <motion.div
+                      key="cat-menu"
+                      role="listbox"
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                      transition={{ duration: 0.15 }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onPointerMove={(e) => e.stopPropagation()}
+                      onPointerUp={(e) => e.stopPropagation()}
+                      style={{
+                        position: 'absolute', top: 'calc(100% + 8px)', left: 0, zIndex: 41, minWidth: '200px',
+                        maxHeight: '280px', overflowY: 'auto', padding: '6px', borderRadius: '16px',
+                        background: isDark ? '#141414' : '#FFFFFF',
+                        border: isDark ? '1px solid rgba(255,255,255,0.12)' : '1px solid var(--app-border)',
+                        boxShadow: '0 12px 32px rgba(0,0,0,0.22)', touchAction: 'pan-y',
+                      }}
+                    >
+                      {CATEGORIES.map(cat => {
+                        const isActive = activeCat === cat.id
+                        return (
+                          <div
+                            key={cat.id}
+                            role="option"
+                            aria-selected={isActive}
+                            onClick={() => { setActiveCat(cat.id); setShowCatMenu(false) }}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px',
+                              borderRadius: '11px', cursor: 'pointer', fontSize: '13px',
+                              fontWeight: isActive ? 700 : 500,
+                              background: isActive ? FILTER_ACTIVE_BG : 'transparent',
+                              color: isActive ? FILTER_ACTIVE_TEXT : (isDark ? 'rgba(255,255,255,0.8)' : 'var(--text-strong)'),
+                            }}
+                          >
+                            <Icon name={cat.icon} size={14} color={isActive ? FILTER_ACTIVE_TEXT : filterInactiveText} />
+                            <span style={{ flex: 1 }}>{cat.label}</span>
+                            {isActive && (
+                              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M5 12l5 5 9-10" />
+                              </svg>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
           </div>
         </div>
 
