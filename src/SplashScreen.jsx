@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTheme } from './ThemeContext'
+import SPLASH_LOGO from './splashLogo'
 
 const DISPLAY_DURATION = 2100 // ms — 0.4s shorter than before
 
@@ -7,6 +8,9 @@ function SplashScreen({ onDone }) {
   const { isDark } = useTheme()
   const [fontReady, setFontReady] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
+  // If the page already showed the logo (index.html's instant splash), do not
+  // play the entrance animation again, or the logo would blink and restart.
+  const [hadInstantSplash] = useState(() => !!document.getElementById('pre-splash'))
 
   useEffect(() => {
     const timer = setTimeout(() => onDone(), DISPLAY_DURATION)
@@ -33,13 +37,17 @@ function SplashScreen({ onDone }) {
 
   return (
     <div style={{
-      minHeight: '100vh',
+      // Pinned to the screen that is actually visible. "100vh" is taller than
+      // the visible area on phones (it includes the space behind the browser's
+      // address bar), which pushed the bottom text off the screen.
+      position: 'fixed',
+      inset: 0,
+      overflow: 'hidden',
       background: 'var(--page-bg)',
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      position: 'relative',
     }}>
       {/* Logo manifests once, then stays still — no ongoing glow/motion
           after the initial entrance. */}
@@ -53,14 +61,16 @@ function SplashScreen({ onDone }) {
         </div>
       ) : (
         <img
-          src="/icons/logo.png"
+          src={SPLASH_LOGO}
           alt="PolyNet"
+          width="64"
+          height="77"
           onError={() => setLogoFailed(true)}
           style={{
             width: '64px',
             height: 'auto',
             display: 'block',
-            animation: 'logoManifest 0.85s cubic-bezier(0.22, 1, 0.36, 1) both',
+            animation: hadInstantSplash ? 'none' : 'logoManifest 0.85s cubic-bezier(0.22, 1, 0.36, 1) both',
           }}
         />
       )}
@@ -70,7 +80,7 @@ function SplashScreen({ onDone }) {
           is not repeated here. */}
       <div style={{
         position: 'absolute',
-        bottom: '52px',
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 72px)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
