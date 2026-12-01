@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-120 -20 808 808" width="64" height="64">
+  <defs>
+    <!-- Stem: bright violet at the top sinking into deep indigo -->
+    <linearGradient id="stem" x1="0" y1="24" x2="0" y2="744" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8B3DFF"/>
+      <stop offset="1" stop-color="#3A14D6"/>
+    </linearGradient>
+    <!-- Ring: violet that melts into orchid, ending in a softened rose instead of hot pink -->
+    <linearGradient id="ring" x1="150" y1="30" x2="500" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8B3DFF"/>
+      <stop offset="0.42" stop-color="#C23FF5"/>
+      <stop offset="0.74" stop-color="#DE45E4"/>
+      <stop offset="1" stop-color="#F2529F"/>
+    </linearGradient>
+    <!-- Overlap: luminous periwinkle-violet instead of cyan, so it stays in the app's violet family -->
+    <linearGradient id="overlap" x1="60" y1="60" x2="190" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6E8DFF"/>
+      <stop offset="1" stop-color="#5A47F2"/>
+    </linearGradient>
+    <clipPath id="stemClip"><rect x="24" y="24" width="176" height="720" rx="88"/></clipPath>
+  </defs>
+
+  <!-- ring with a real (transparent) hole -->
+  <path fill="url(#ring)" fill-rule="evenodd"
+        d="M48 272a248 248 0 1 0 496 0a248 248 0 1 0 -496 0Z M192 272a104 104 0 1 0 208 0a104 104 0 1 0 -208 0Z"/>
+  <!-- stem -->
+  <rect x="24" y="24" width="176" height="720" rx="88" fill="url(#stem)"/>
+  <!-- where stem and ring cross -->
+  <path fill="url(#overlap)" fill-rule="evenodd" clip-path="url(#stemClip)"
+        d="M48 272a248 248 0 1 0 496 0a248 248 0 1 0 -496 0Z M192 272a104 104 0 1 0 208 0a104 104 0 1 0 -208 0Z"/>
+</svg>

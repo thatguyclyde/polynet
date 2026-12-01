@@ -29,7 +29,7 @@ const STEPS = [
     key: 'feed',
     eyebrow: 'Your Feed',
     title: 'Every Corner Of Campus Life',
-    desc: 'Share updates, shoutouts and moments with everyone at Harare Poly, all in one scroll.',
+    desc: 'Share updates, shoutouts and moments with everyone at  Poly, all in one scroll.',
     accent: '#ED4956',
   },
   {

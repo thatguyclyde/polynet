@@ -419,7 +419,7 @@ function AuthScreen({ onSignUpSuccess }) {
         maxWidth: '320px', textAlign: 'center', margin: '22px 0 0',
         fontSize: '12.5px', lineHeight: 1.6, color: 'var(--text-muted)',
       }}>
-        PolyNet connects every Harare Polytechnic student to campus news, a peer marketplace, and each other's skills — all in one place.
+        PolyNet is a student community for campuses across Zimbabwe. Find people by their skills, buy and sell in a peer marketplace, chat directly, and see what is happening on your campus, all in one place.
       </p>
 
       <AnimatePresence>
