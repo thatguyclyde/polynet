@@ -13,7 +13,7 @@ function SplashScreen({ onDone }) {
     return () => clearTimeout(timer)
   }, [])
 
-  // Hold the tagline back until its font has loaded, so it appears once at
+  // Hold the name and tagline back until their fonts have loaded, so it appears once at
   // the right size instead of showing in a fallback font and then resizing.
   // If the font is slow, give up after 1s and show it anyway.
   useEffect(() => {
@@ -21,9 +21,10 @@ function SplashScreen({ onDone }) {
     const show = () => { if (!cancelled) setFontReady(true) }
     const timeout = setTimeout(show, 1000)
     if (document.fonts && document.fonts.load) {
-      document.fonts
-        .load("italic 700 15px 'Cormorant Garamond'")
-        .then(show, show)
+      Promise.all([
+        document.fonts.load("italic 700 15px 'Cormorant Garamond'"),
+        document.fonts.load("900 25px Roboto"),
+      ]).then(show, show)
     } else {
       show()
     }
@@ -64,19 +65,51 @@ function SplashScreen({ onDone }) {
         />
       )}
 
+      {/* Name above the tagline, both at the bottom. If the logo file ever
+          fails, the name is shown in the middle instead (see above), so it
+          is not repeated here. */}
       <div style={{
         position: 'absolute',
         bottom: '52px',
-        fontFamily: "'Cormorant Garamond', Georgia, serif",
-        fontWeight: 700,
-        fontStyle: 'italic',
-        fontSize: '15px',
-        letterSpacing: '1.5px',
-        color: isDark ? 'rgba(255,255,255,0.55)' : '#1A1A2E',
-        opacity: fontReady ? undefined : 0,
-        animation: fontReady ? 'splashFadeIn 0.7s ease 0.1s both' : 'none',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '9px',
       }}>
-        By students, For students
+        {!logoFailed && (
+          <div style={{
+            fontFamily: "'Roboto', -apple-system, BlinkMacSystemFont, sans-serif",
+            fontWeight: 900,
+            fontSize: '25px',
+            letterSpacing: '0.5px',
+            // Extra room below so the tail of the "y" is not cut off or
+            // touching the tagline.
+            lineHeight: 1.35,
+            paddingBottom: '2px',
+            background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            color: 'transparent',
+            opacity: fontReady ? undefined : 0,
+            animation: fontReady ? 'splashFadeIn 0.7s ease 0.1s both' : 'none',
+          }}>
+            PolyNet
+          </div>
+        )}
+
+        <div style={{
+          fontFamily: "'Cormorant Garamond', Georgia, serif",
+          fontWeight: 700,
+          fontStyle: 'italic',
+          fontSize: '15px',
+          letterSpacing: '1.5px',
+          color: isDark ? 'rgba(255,255,255,0.55)' : '#1A1A2E',
+          opacity: fontReady ? undefined : 0,
+          animation: fontReady ? 'splashFadeIn 0.7s ease 0.3s both' : 'none',
+        }}>
+          By students, For students
+        </div>
       </div>
 
       <style>{`
