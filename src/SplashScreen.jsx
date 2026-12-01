@@ -6,6 +6,7 @@ const DISPLAY_DURATION = 2100 // ms — 0.4s shorter than before
 function SplashScreen({ onDone }) {
   const { isDark } = useTheme()
   const [fontReady, setFontReady] = useState(false)
+  const [logoFailed, setLogoFailed] = useState(false)
 
   useEffect(() => {
     const timer = setTimeout(() => onDone(), DISPLAY_DURATION)
@@ -41,16 +42,27 @@ function SplashScreen({ onDone }) {
     }}>
       {/* Logo manifests once, then stays still — no ongoing glow/motion
           after the initial entrance. */}
-      <img
-        src="/logo.png"
-        alt="PolyNet"
-        style={{
-          width: '64px',
-          height: 'auto',
-          display: 'block',
+      {logoFailed ? (
+        // If the logo file ever goes missing, show the name instead of a blank screen.
+        <div style={{
+          fontSize: '38px', fontWeight: 900, color: '#7C3AED', letterSpacing: '-0.5px',
           animation: 'logoManifest 0.85s cubic-bezier(0.22, 1, 0.36, 1) both',
-        }}
-      />
+        }}>
+          PolyNet
+        </div>
+      ) : (
+        <img
+          src="/icons/logo.png"
+          alt="PolyNet"
+          onError={() => setLogoFailed(true)}
+          style={{
+            width: '64px',
+            height: 'auto',
+            display: 'block',
+            animation: 'logoManifest 0.85s cubic-bezier(0.22, 1, 0.36, 1) both',
+          }}
+        />
+      )}
 
       <div style={{
         position: 'absolute',

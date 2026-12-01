@@ -2,13 +2,16 @@
   "id": "/",
   "name": "PolyNet",
   "short_name": "PolyNet",
-  "description": "Your campus network — news, marketplace, feed and chat in one place.",
+  "description": "Your campus network — skills, marketplace, feed and chat in one place.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
-  "background_color": "#FFFFFF",
+  "background_color": "#0B0714",
   "theme_color": "#7C3AED",
   "icons": [
     {
