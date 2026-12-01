@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import CampusSwitch from './CampusSwitch'
+import { cacheGet, cacheSet, cacheUpdate, isStale } from './screenCache'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
 import PublicProfileCard from './PublicProfileCard'
@@ -489,9 +490,25 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
 
 function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const { isDark } = useTheme()
-  const [listings, setListings] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [activeCat, setActiveCat] = useState('all')
+  // Last-seen listings survive switching tabs (see screenCache.js): coming
+  // back shows them instantly and only refreshes if they're over 30s old.
+  const uid = session.user.id
+  const keyRegion = `${uid}:mart:region`
+  const keyScope = `${uid}:mart:scope`
+  const keyCat = `${uid}:mart:cat`
+  const keyListings = (s) => `${uid}:mart:listings:${s}`
+  const [init] = useState(() => {
+    const scope0 = cacheGet(keyScope)?.data || 'mine'
+    return {
+      scope0,
+      cat: cacheGet(keyCat)?.data || 'all',
+      region: cacheGet(keyRegion)?.data || null, // { region } once known
+      listings: cacheGet(keyListings(scope0))?.data || null,
+    }
+  })
+  const [listings, setListings] = useState(init.listings ?? [])
+  const [loading, setLoading] = useState(!init.listings)
+  const [activeCat, setActiveCat] = useState(init.cat)
   const [showCatMenu, setShowCatMenu] = useState(false)
   const [search, setSearch] = useState('')
   const [showComposer, setShowComposer] = useState(false)
@@ -508,9 +525,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const [posting, setPosting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
-  const [myRegion, setMyRegion] = useState(null)
-  const [regionLoaded, setRegionLoaded] = useState(false)
-  const [scope, setScope] = useState('mine') // 'mine' = my campus, 'all' = services offered to all campuses
+  const [myRegion, setMyRegion] = useState(init.region?.region ?? null)
+  const [regionLoaded, setRegionLoaded] = useState(!!init.region)
+  const [scope, setScope] = useState(init.scope0) // 'mine' = my campus, 'all' = services offered to all campuses
+  // Which campus tab the listings in state belong to, and the tab on screen
+  // now — so a slow response for the old tab can't overwrite the new one.
+  const listingsScopeRef = useRef(init.scope0)
+  const scopeRef = useRef(init.scope0)
+  scopeRef.current = scope
   const [shareAll, setShareAll] = useState(false)
 
   // Detail-view image carousel + fullscreen viewer
@@ -532,15 +554,32 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
       .then(({ data }) => {
         setMyRegion(data?.region || null)
+        cacheSet(keyRegion, { region: data?.region || null })
         setRegionLoaded(true)
       })
   }, [])
 
-  // Listings load once we know the viewer's campus, and again when the tab changes.
+  // Listings: show what we already have instantly, and only go to the network
+  // when there's nothing cached or it's older than 30 seconds (then quietly,
+  // without the loading skeleton). Runs on arrival and when the campus tab changes.
   useEffect(() => {
     if (!regionLoaded) return
-    fetchListings()
+    const entry = cacheGet(keyListings(scope))
+    if (entry) {
+      listingsScopeRef.current = scope
+      setListings(entry.data)
+      setLoading(false)
+      if (isStale(entry)) fetchListings(false)
+    } else {
+      fetchListings(true)
+    }
   }, [scope, regionLoaded])
+
+  // Keep the cache in step with local changes (a listing marked sold or
+  // removed), so leaving and returning never shows older data than you just saw.
+  useEffect(() => { cacheUpdate(keyListings(listingsScopeRef.current), listings) }, [listings])
+  useEffect(() => { cacheSet(keyScope, scope) }, [scope])
+  useEffect(() => { cacheSet(keyCat, activeCat) }, [activeCat])
 
   // Let the parent (App.jsx) know when a listing's detail view is open, so
   // it can hide the top-right profile avatar while it's showing.
@@ -555,8 +594,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     setViewingImage(false)
   }, [selectedListing?.id])
 
-  async function fetchListings() {
-    setLoading(true)
+  async function fetchListings(showLoading = true) {
+    const fetchScope = scope
+    if (showLoading) setLoading(true)
     let query = supabase
       .from('marketplace_listings')
       .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, profiles(full_name, department, avatar_url, is_admin, admin_title)')
@@ -566,8 +606,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     else if (myRegion) query = query.eq('region', myRegion)
     const { data, error } = await query
     if (error) console.error('Fetch error:', error.message)
-    if (data) setListings(data)
-    setLoading(false)
+    if (data) {
+      cacheSet(keyListings(fetchScope), data)
+      // Only touch the screen if the person is still on the tab this was for.
+      if (fetchScope === scopeRef.current) {
+        listingsScopeRef.current = fetchScope
+        setListings(data)
+      }
+    }
+    if (showLoading && fetchScope === scopeRef.current) setLoading(false)
   }
 
   async function handleImageSelect(e) {

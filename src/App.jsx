@@ -4,6 +4,7 @@ import { Home, Handshake, Store, MessageCircle, UserCircle, WifiOff } from 'luci
 import { supabase } from './supabase'
 import { isExpiredAuthError, recoverExpiredSession } from './authRecovery'
 import { fetchNotifications, markNotificationsRead } from './notifications'
+import { clearCache } from './screenCache'
 import SplashScreen from './SplashScreen'
 import AuthScreen from './AuthScreen'
 import Onboarding from './Onboarding'
@@ -298,6 +299,9 @@ function App() {
         // Onboarding to flash on the NEXT login, because `session &&
         // onboarded === false` matched before checkUserProfile had a chance
         // to run and correct it.
+        // Also drop every saved screen, so the next person to sign in on this
+        // phone can never see the previous person's saved data.
+        clearCache()
         setOnboarded(null)
         setIsAdminUser(false)
         setHasSeenWalkthrough(true)

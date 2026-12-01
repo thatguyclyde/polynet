@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import CampusSwitch from './CampusSwitch'
+import { cacheGet, cacheSet, isStale } from './screenCache'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
@@ -212,15 +213,20 @@ function Avatar({ url, name, size = 46 }) {
 
 function SkillSearch({ session, onStartChat }) {
   const { isDark } = useTheme()
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
+  // Last-loaded skills survive switching tabs (see screenCache.js): coming
+  // back shows them instantly and only refreshes if they're over 30s old.
+  const keyData = `${session.user.id}:skills:data`
+  const keyScope = `${session.user.id}:skills:scope`
+  const [init] = useState(() => ({ data: cacheGet(keyData)?.data || null, scope: cacheGet(keyScope)?.data || 'all' }))
+  const [rows, setRows] = useState(init.data?.rows ?? [])
+  const [loading, setLoading] = useState(!init.data)
   const [query, setQuery] = useState('')
   const [viewingProfileId, setViewingProfileId] = useState(null)
   const [activeCat, setActiveCat] = useState('All')
   const [sortBy, setSortBy] = useState('match') // 'match' | 'year-desc' | 'year-asc' | 'recs'
-  const [recCounts, setRecCounts] = useState({}) // userId -> number of recommendations
-  const [myRegion, setMyRegion] = useState(null)
-  const [campusScope, setCampusScope] = useState('all') // 'all' campuses or 'mine'
+  const [recCounts, setRecCounts] = useState(init.data?.recCounts ?? {}) // userId -> number of recommendations
+  const [myRegion, setMyRegion] = useState(init.data?.myRegion ?? null)
+  const [campusScope, setCampusScope] = useState(init.scope) // 'all' campuses or 'mine'
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -229,8 +235,15 @@ function SkillSearch({ session, onStartChat }) {
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
   const areaBg = isDark ? 'var(--page-bg)' : '#F5F4FA'
 
-  // One fetch on arrival; searching and browsing are then instant, in-memory.
+  useEffect(() => { cacheSet(keyScope, campusScope) }, [campusScope])
+
+  // Load on arrival only if nothing is cached or it's over 30s old (then
+  // quietly, keeping what's on screen); "retry" always goes to the network.
+  // Searching and browsing are then instant, in-memory.
   useEffect(() => {
+    const entry = cacheGet(keyData)
+    if (reloadKey === 0 && entry && !isStale(entry)) return
+    const hadCache = !!entry
     let cancelled = false
     async function load() {
       const [{ data, error }, countsRes, meRes] = await Promise.all([
@@ -242,6 +255,8 @@ function SkillSearch({ session, onStartChat }) {
         supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle(),
       ])
       if (cancelled) return
+      // A failed background refresh shouldn't wipe or break what's already showing.
+      if (hadCache && reloadKey === 0 && (error || countsRes.error)) return
       setMyRegion(meRes.data?.region || null)
       // Recommendation counts are a bonus: if they fail to load, search still works.
       if (countsRes.error) console.error('Error loading recommendation counts:', countsRes.error.message)
@@ -249,6 +264,13 @@ function SkillSearch({ session, onStartChat }) {
       if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
       setRows(data || [])
       setLoading(false)
+      if (!error && !countsRes.error) {
+        cacheSet(keyData, {
+          rows: data || [],
+          recCounts: Object.fromEntries((countsRes.data || []).map(r => [r.recommended_id, r.total])),
+          myRegion: meRes.data?.region || null,
+        })
+      }
     }
     load()
     return () => { cancelled = true }

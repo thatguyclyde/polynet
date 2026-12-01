@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import CampusSwitch from './CampusSwitch'
+import { cacheGet, cacheSet, cacheUpdate, isStale } from './screenCache'
 import { FeedSkeleton } from './Skeleton'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
@@ -446,14 +447,38 @@ function Feed({ session, onStartChat }) {
   // lives in App.jsx (where the tab bar itself is rendered), so it works
   // consistently no matter which page is active.
 
-  const [posts, setPosts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [myAvatar, setMyAvatar] = useState(null)
-  const [activeFilter, setActiveFilter] = useState('all')
-  const [myRegion, setMyRegion] = useState(null)
-  const [isAdmin, setIsAdmin] = useState(false)
-  const [regionLoaded, setRegionLoaded] = useState(false)
-  const [scope, setScope] = useState('mine') // 'mine' = my campus, 'all' = shared with all campuses
+  // Last-seen data survives switching tabs (see screenCache.js), so coming
+  // back to Home shows posts instantly and only refreshes if they're over 30s old.
+  const uid = session.user.id
+  const keyProfile = `${uid}:feed:profile`
+  const keyLikes = `${uid}:feed:likes`
+  const keyScope = `${uid}:feed:scope`
+  const keyFilter = `${uid}:feed:filter`
+  const keyPosts = (s) => `${uid}:feed:posts:${s}`
+  const [init] = useState(() => {
+    const scope0 = cacheGet(keyScope)?.data || 'mine'
+    return {
+      scope0,
+      filter: cacheGet(keyFilter)?.data || 'all',
+      profile: cacheGet(keyProfile)?.data || null,
+      likes: cacheGet(keyLikes)?.data || null,
+      posts: cacheGet(keyPosts(scope0))?.data || null,
+    }
+  })
+
+  const [posts, setPosts] = useState(init.posts?.posts ?? [])
+  const [loading, setLoading] = useState(!init.posts)
+  const [myAvatar, setMyAvatar] = useState(init.profile?.avatar ?? null)
+  const [activeFilter, setActiveFilter] = useState(init.filter)
+  const [myRegion, setMyRegion] = useState(init.profile?.region ?? null)
+  const [isAdmin, setIsAdmin] = useState(init.profile?.isAdmin ?? false)
+  const [regionLoaded, setRegionLoaded] = useState(!!init.profile)
+  const [scope, setScope] = useState(init.scope0) // 'mine' = my campus, 'all' = shared with all campuses
+  // Which campus tab the posts in state belong to, and the tab on screen right
+  // now — so a slow response for the old tab can't overwrite the new one.
+  const postsScopeRef = useRef(init.scope0)
+  const scopeRef = useRef(init.scope0)
+  scopeRef.current = scope
   const [shareAll, setShareAll] = useState(false)
 
   const [composerOpen, setComposerOpen] = useState(false)
@@ -467,9 +492,9 @@ function Feed({ session, onStartChat }) {
   const [imageError, setImageError] = useState(null)
   const [showCaptionField, setShowCaptionField] = useState(false)
 
-  const [likedIds, setLikedIds] = useState(new Set())
-  const [likeCounts, setLikeCounts] = useState({})
-  const [commentCounts, setCommentCounts] = useState({})
+  const [likedIds, setLikedIds] = useState(() => new Set(init.likes || []))
+  const [likeCounts, setLikeCounts] = useState(init.posts?.likeCounts ?? {})
+  const [commentCounts, setCommentCounts] = useState(init.posts?.commentCounts ?? {})
   const [likePulse, setLikePulse] = useState({})
 
   const [loadedImageIds, setLoadedImageIds] = useState(new Set())
@@ -518,15 +543,36 @@ function Feed({ session, onStartChat }) {
   }, [])
 
   useEffect(() => {
-    fetchMyAvatar()
-    fetchMyLikes()
+    fetchMyAvatar() // one tiny row; always refreshed so a new profile photo shows straight away
+    if (isStale(cacheGet(keyLikes))) fetchMyLikes()
   }, [])
 
-  // Posts load once we know the viewer's campus, and again when the tab changes.
+  // Posts: show what we already have instantly, and only go to the network
+  // when there's nothing cached or it's older than 30 seconds (then quietly,
+  // without the loading skeleton). Runs on arrival and when the campus tab changes.
   useEffect(() => {
     if (!regionLoaded) return
-    fetchPosts()
+    const entry = cacheGet(keyPosts(scope))
+    if (entry) {
+      postsScopeRef.current = scope
+      setPosts(entry.data.posts)
+      setLikeCounts(entry.data.likeCounts)
+      setCommentCounts(entry.data.commentCounts)
+      setLoading(false)
+      if (isStale(entry)) fetchPosts(false)
+    } else {
+      fetchPosts(true)
+    }
   }, [scope, regionLoaded])
+
+  // Keep the cache in step with local changes (likes, new comments, deletes),
+  // so leaving and returning never shows older data than you just saw.
+  useEffect(() => {
+    cacheUpdate(keyPosts(postsScopeRef.current), { posts, likeCounts, commentCounts })
+  }, [posts, likeCounts, commentCounts])
+  useEffect(() => { cacheUpdate(keyLikes, Array.from(likedIds)) }, [likedIds])
+  useEffect(() => { cacheSet(keyScope, scope) }, [scope])
+  useEffect(() => { cacheSet(keyFilter, activeFilter) }, [activeFilter])
 
   async function fetchMyAvatar() {
     const { data } = await supabase
@@ -538,6 +584,7 @@ function Feed({ session, onStartChat }) {
       setMyAvatar(data.avatar_url)
       setMyRegion(data.region || null)
       setIsAdmin(!!data.is_admin)
+      cacheSet(keyProfile, { avatar: data.avatar_url, region: data.region || null, isAdmin: !!data.is_admin })
     }
     setRegionLoaded(true)
   }
@@ -547,10 +594,14 @@ function Feed({ session, onStartChat }) {
       .from('post_likes')
       .select('post_id')
       .eq('user_id', session.user.id)
-    if (data) setLikedIds(new Set(data.map(r => r.post_id)))
+    if (data) {
+      setLikedIds(new Set(data.map(r => r.post_id)))
+      cacheSet(keyLikes, data.map(r => r.post_id))
+    }
   }
 
   async function fetchPosts(showLoading = true) {
+    const fetchScope = scope
     if (showLoading) setLoading(true)
     let query = supabase
       .from('feed_posts')
@@ -572,17 +623,22 @@ function Feed({ session, onStartChat }) {
     if (error) console.error('Error fetching posts:', error.message)
 
     if (data) {
-      setPosts(data)
       const nextLikeCounts = {}
       const nextCommentCounts = {}
       data.forEach(p => {
         nextLikeCounts[p.id] = p.likes?.[0]?.count ?? 0
         nextCommentCounts[p.id] = p.comments?.[0]?.count ?? 0
       })
-      setLikeCounts(nextLikeCounts)
-      setCommentCounts(nextCommentCounts)
+      cacheSet(keyPosts(fetchScope), { posts: data, likeCounts: nextLikeCounts, commentCounts: nextCommentCounts })
+      // Only touch the screen if the person is still on the tab this was for.
+      if (fetchScope === scopeRef.current) {
+        postsScopeRef.current = fetchScope
+        setPosts(data)
+        setLikeCounts(nextLikeCounts)
+        setCommentCounts(nextCommentCounts)
+      }
     }
-    if (showLoading) setLoading(false)
+    if (showLoading && fetchScope === scopeRef.current) setLoading(false)
   }
 
   function openComposer() {
