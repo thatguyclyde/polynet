@@ -521,7 +521,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
   const [description, setDescription] = useState('')
-  const [category, setCategory] = useState('electronics')
+  const [category, setCategory] = useState('other')
   const [imageFiles, setImageFiles] = useState([]) // up to MAX_LISTING_IMAGES compressed blobs
   const [imagePreviews, setImagePreviews] = useState([]) // matching object URLs
   const [posting, setPosting] = useState(false)
@@ -595,9 +595,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   // Let the parent (App.jsx) know when a listing's detail view is open, so
   // it can hide the top-right profile avatar while it's showing.
   useEffect(() => {
-    onListingOpenChange?.(!!selectedListing)
+    // Also reported while the full-screen composer is open, so App hides the
+    // profile/bell buttons and tab bar instead of letting them show through.
+    onListingOpenChange?.(!!selectedListing || showComposer)
     return () => onListingOpenChange?.(false)
-  }, [selectedListing])
+  }, [selectedListing, showComposer])
 
   // Reset the carousel/viewer whenever a different listing is opened.
   useEffect(() => {
@@ -728,7 +730,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     setTitle('')
     setPrice('')
     setDescription('')
-    setCategory('electronics')
+    setCategory('other')
     setShareAll(false)
     setImageFiles([])
     setImagePreviews([])
@@ -1158,15 +1160,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
               {/* Gradient header */}
               <div style={{
-                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 'calc(14px + env(safe-area-inset-top, 0px)) 20px 14px',
+                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 20px 10px',
                 background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
               }}>
                 <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
                 <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff' }}>List an item</h2>
-                    <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'rgba(255,255,255,0.88)' }}>
+                    <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#fff' }}>List an item</h2>
+                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'rgba(255,255,255,0.88)' }}>
                       Add photos and details so buyers know what to expect
                     </p>
                   </div>
@@ -1196,14 +1198,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                 {imagePreviews.length === 0 ? (
                   <label
                     style={{
-                      height: '92px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+                      height: '76px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
                       alignItems: 'center', justifyContent: 'center', gap: '4px', textAlign: 'center',
                       borderRadius: '16px', border: '1.5px dashed var(--app-accent)',
                       background: 'var(--app-accent-soft)', cursor: uploading ? 'default' : 'pointer',
                     }}
                   >
                     <div style={{
-                      width: '36px', height: '36px', borderRadius: '50%',
+                      width: '32px', height: '32px', borderRadius: '50%',
                       background: 'linear-gradient(135deg, #7C3AED, #EC4899)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       boxShadow: '0 5px 12px rgba(124,58,237,0.4)',
@@ -1213,11 +1215,6 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                     <div style={{ fontSize: '15.5px', fontWeight: 800, color: 'var(--app-accent)' }}>
                       {uploading ? 'Processing...' : 'Add photos'}
                     </div>
-                    {!uploading && (
-                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                        Up to {MAX_LISTING_IMAGES} photos · the first one is your cover
-                      </div>
-                    )}
                     <input
                       type="file"
                       accept="image/*"
@@ -1342,8 +1339,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         key={cat.id}
                         onClick={() => setCategory(cat.id)}
                         style={{
-                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px',
-                          height: '50px', borderRadius: '12px', fontSize: '11.5px', fontWeight: 600,
+                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px',
+                          height: '44px', borderRadius: '12px', fontSize: '11px', fontWeight: 600,
                           cursor: 'pointer', textAlign: 'center', boxSizing: 'border-box', padding: '0 4px',
                           background: isSelected ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--app-accent-soft)',
                           boxShadow: isSelected ? '0 4px 10px rgba(124,58,237,0.3)' : 'none',
@@ -1367,7 +1364,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                     role="switch" aria-checked={shareAll} tabIndex={0}
                     onKeyDown={e => { if (e.key === 'Enter') setShareAll(v => !v) }}
                     style={{
-                      display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', padding: '9px 14px',
+                      display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px', padding: '7px 14px',
                       borderRadius: '14px', cursor: 'pointer',
                       border: shareAll ? '1.5px solid var(--app-accent)' : '1.5px solid var(--app-border-soft)',
                       background: shareAll ? 'var(--app-accent-soft)' : 'transparent',
@@ -1392,7 +1389,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
               {/* Pinned footer — the List button never scrolls out of reach */}
               <div style={{
-                padding: '12px 20px calc(14px + env(safe-area-inset-bottom, 0px))',
+                padding: '10px 20px calc(12px + env(safe-area-inset-bottom, 0px))',
                 borderTop: '1px solid var(--app-border)', flexShrink: 0,
               }}>
                 {(!title.trim() || !price) && !posting && !uploading && (
@@ -1404,7 +1401,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   onClick={handlePost}
                   disabled={posting || uploading || !title.trim() || !price}
                   style={{
-                    width: '100%', padding: '15px', borderRadius: '14px', border: 'none',
+                    width: '100%', padding: '13px', borderRadius: '14px', border: 'none',
                     background: (title.trim() && price) ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--app-border-soft)',
                     boxShadow: (title.trim() && price) ? '0 8px 20px rgba(124,58,237,0.35)' : 'none',
                     color: (title.trim() && price) ? '#fff' : 'var(--text-muted)',
@@ -1672,14 +1669,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 }
 
 const composerInput = {
-  width: '100%', padding: '10px 14px', borderRadius: '12px',
+  width: '100%', padding: '9px 14px', borderRadius: '12px',
   border: '1.5px solid var(--app-border-soft)', background: 'var(--input-bg)',
   fontSize: '16px', color: 'var(--text-strong)', outline: 'none',
   boxSizing: 'border-box', display: 'block',
 }
 
 const composerLabel = {
-  display: 'block', margin: '10px 0 5px', fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
+  display: 'block', margin: '8px 0 4px', fontSize: '12.5px', fontWeight: 700, color: 'var(--text-strong)',
 }
 
 export default PolyMart
