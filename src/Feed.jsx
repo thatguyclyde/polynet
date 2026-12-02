@@ -1006,7 +1006,7 @@ function Feed({ session, onStartChat }) {
   const postDivider = isDark ? '#000000' : 'var(--app-border)'
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div style={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
 
       {/* TITLE — genuinely position:fixed. Ref'd + observed for its real
           rendered height, which the content below matches exactly. */}
@@ -1316,9 +1316,12 @@ function Feed({ session, onStartChat }) {
       <div
         onClick={openComposer}
         style={{
-          position: 'fixed',
+          // Pinned to the screen area (above the tab bar), on its own layer,
+          // so it stays rock-steady while the list scrolls.
+          position: 'absolute',
           right: '16px',
-          bottom: '86px',
+          bottom: '28px',
+          transform: 'translateZ(0)', willChange: 'transform',
           width: '54px', height: '54px', borderRadius: '50%',
           background: 'var(--app-accent)', color: '#fff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
