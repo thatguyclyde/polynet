@@ -701,6 +701,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
           padding: '18px 20px 20px',
           background: headerBg,
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120,
+          transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
         }}
       >
         <div style={{ textAlign: 'left' }}>
@@ -1522,6 +1523,24 @@ function Chats({ session, pendingChat, onClearPending, onThreadOpenChange }) {
   const [openConversation, setOpenConversation] = useState(null)
   const [resolving, setResolving] = useState(false)
   const [inboxRefreshKey, setInboxRefreshKey] = useState(0)
+  const rootRef = useRef(null)
+  const savedScroll = useRef(null)
+
+  // The scrolling box is whichever ancestor scrolls (App's tab area).
+  function findScroller() {
+    let el = rootRef.current?.parentElement
+    while (el && el !== document.body) {
+      const oy = getComputedStyle(el).overflowY
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return el
+      el = el.parentElement
+    }
+    return null
+  }
+  function openThreadKeepingScroll(c) {
+    const sc = findScroller()
+    if (c && savedScroll.current === null && sc) savedScroll.current = sc.scrollTop
+    setOpenConversation(c)
+  }
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
 
   // Back from an open conversation returns to the inbox (not the home tab).
@@ -1556,11 +1575,19 @@ function Chats({ session, pendingChat, onClearPending, onThreadOpenChange }) {
   function handleCloseThread() {
     setOpenConversation(null)
     setInboxRefreshKey(k => k + 1)
+    // Put the inbox back exactly where it was. Retried a few times because
+    // the page layout settles over a moment as the chat slides away.
+    const target = savedScroll.current
+    savedScroll.current = null
+    if (target == null) return
+    const restore = () => { const sc = findScroller(); if (sc) sc.scrollTop = target }
+    requestAnimationFrame(() => { restore(); requestAnimationFrame(restore) })
+    ;[60, 200, 400].forEach(ms => setTimeout(restore, ms))
   }
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden' }}>
-      <Inbox session={session} onOpenThread={setOpenConversation} isDark={isDark} refreshSignal={inboxRefreshKey} />
+    <div ref={rootRef} style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden' }}>
+      <Inbox session={session} onOpenThread={openThreadKeepingScroll} isDark={isDark} refreshSignal={inboxRefreshKey} />
 
       {resolving && (
         <div style={{

@@ -752,14 +752,11 @@ function App() {
             onDragEnd={handleDragEnd}
             animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+            className="app-scroll"
             style={{
-              width: '100%', height: '100%', touchAction: 'pan-y',
+              width: '100%', height: '100%', overflowY: 'auto', touchAction: 'pan-y',
             }}
           >
-           {/* Scrolling happens in this inner box, NOT in the dragged/animated
-               box above. A scrolling element that also gets a transform makes
-               the fixed headers flicker while you scroll. */}
-           <div className="app-scroll" style={{ width: '100%', height: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}>
             {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}
             {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
             {page === 'polymart' && (
@@ -777,7 +774,6 @@ function App() {
                 onThreadOpenChange={setChatThreadOpen}
               />
             )}
-           </div>
           </motion.div>
         </div>
         </Suspense>

@@ -1016,6 +1016,7 @@ function Feed({ session, onStartChat }) {
           padding: '18px 20px 14px',
           background: headerBg,
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120,
+          transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
         }}
       >
         <div style={{ textAlign: 'left' }}>

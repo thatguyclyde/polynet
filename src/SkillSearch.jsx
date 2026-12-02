@@ -397,6 +397,7 @@ function SkillSearch({ session, onStartChat }) {
       <div style={{
         padding: '18px 20px 14px', background: headerBg,
         position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120, textAlign: 'left',
+        transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
       }}>
         <h1 style={{
           margin: 0,
