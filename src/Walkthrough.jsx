@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 
 const BRAND_PURPLE = '#7C3AED'
 
@@ -153,6 +154,11 @@ function Walkthrough({ onFinish }) {
   const [direction, setDirection] = useState(1)
   const isLast = step === STEPS.length - 1
   const current = STEPS[step]
+
+  // Phone back button goes to the previous step. The key changes with every
+  // step so the layer is re-armed each time, letting back walk all the way
+  // to the first step.
+  useBackClose(step > 0, () => goBack(), `walkthrough-${step}`)
 
   function next() {
     if (isLast) {

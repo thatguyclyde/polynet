@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 
 const DEPARTMENTS = [
   'Accountancy',
@@ -296,6 +297,9 @@ function StepProfile({ session, onNext, onBack }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // Phone back button closes the department picker first.
+  useBackClose(showDept, () => { setShowDept(false); setDeptSearch('') }, 'onboarding-dept')
+
   const filtered = DEPARTMENTS.filter(d =>
     d.toLowerCase().includes(deptSearch.toLowerCase())
   )
@@ -580,6 +584,9 @@ function StepSkills({ session, onNext, onBack }) {
 
 function Onboarding({ session, onComplete }) {
   const [flow, setFlow] = useState('profile') // profile | skills
+
+  // Phone back button on the skills step goes back to the profile step.
+  useBackClose(flow === 'skills', () => setFlow('profile'), 'onboarding-skills')
 
   const content = flow === 'profile'
     ? <StepProfile session={session} onNext={() => setFlow('skills')} />

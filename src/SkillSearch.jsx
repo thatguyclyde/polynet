@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 import CampusSwitch from './CampusSwitch'
 import { cacheGet, cacheSet, isStale } from './screenCache'
 import PublicProfileCard from './PublicProfileCard'
@@ -229,6 +230,9 @@ function SkillSearch({ session, onStartChat }) {
   const [campusScope, setCampusScope] = useState(init.scope) // 'all' campuses or 'mine'
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+
+  // Back from a skill's results (or a typed search) returns to the skills grid.
+  useBackClose(query.trim().length > 0, () => setQuery(''), 'skill-results')
 
   // Same colour logic PolyMart and Feed use, so this tab sits in the family.
   const headerBg = isDark ? '#000000' : '#FFFFFF'

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 import CampusSwitch from './CampusSwitch'
 import { cacheGet, cacheSet, cacheUpdate, isStale } from './screenCache'
 import { useTheme } from './ThemeContext'
@@ -324,6 +325,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
   const [loading, setLoading] = useState(true)
   const [confirmSoldId, setConfirmSoldId] = useState(null)
   const [removingId, setRemovingId] = useState(null)
+  useBackClose(!!confirmSoldId, () => setConfirmSoldId(null), 'mart-confirm-sold')
 
   useEffect(() => {
     fetchMyListings()
@@ -546,6 +548,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   // steady press-and-hold opens the report sheet.
   const [reportTarget, setReportTarget] = useState(null)
   const [reportedNotice, setReportedNotice] = useState(false)
+
+  // Phone back button closes the top-most open layer, one at a time.
+  // This is also what closes an open listing (App.jsx no longer handles that).
+  useBackClose(showComposer, () => setShowComposer(false), 'mart-composer')
+  useBackClose(showMyListings, () => setShowMyListings(false), 'mart-my-listings')
+  useBackClose(!!selectedListing, () => { setSelectedListing(null); setOpeningChat(false) }, 'mart-listing')
+  useBackClose(viewingImage, () => setViewingImage(false), 'mart-listing-image')
+  useBackClose(!!reportTarget, () => setReportTarget(null), 'mart-report')
+  useBackClose(reportedNotice, () => setReportedNotice(false), 'mart-reported')
   const pressTimer = useRef(null)
   const pressStartPos = useRef({ x: 0, y: 0 })
   const longPressTriggered = useRef(false)

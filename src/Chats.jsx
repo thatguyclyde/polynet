@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { createNotification } from './notifications'
@@ -520,6 +521,12 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
   const [deleting, setDeleting] = useState(false)
 
+  useBackClose(!!actionSheetFor, () => setActionSheetFor(null), 'inbox-actions')
+  useBackClose(!!confirmDeleteChat, () => setConfirmDeleteChat(null), 'inbox-confirm-delete')
+  useBackClose(!!confirmBlockChat, () => setConfirmBlockChat(null), 'inbox-confirm-block')
+  useBackClose(!!reportChatTarget, () => setReportChatTarget(null), 'inbox-report')
+  useBackClose(!!infoNotice, () => setInfoNotice(null), 'inbox-info')
+
   const pressTimer = useRef(null)
   const longPressTriggered = useRef(false)
   const touchStartPos = useRef({ x: 0, y: 0 })
@@ -863,6 +870,14 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   const [reportSheetOpen, setReportSheetOpen] = useState(false)
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
   const [deleteMessageId, setDeleteMessageId] = useState(null)
+
+  useBackClose(showActionSheet, () => setShowActionSheet(false), 'thread-actions')
+  useBackClose(confirmDeleteChatOpen, () => setConfirmDeleteChatOpen(false), 'thread-confirm-delete')
+  useBackClose(confirmDeleteRequestOpen, () => setConfirmDeleteRequestOpen(false), 'thread-confirm-request')
+  useBackClose(confirmBlockOpen, () => setConfirmBlockOpen(false), 'thread-confirm-block')
+  useBackClose(reportSheetOpen, () => setReportSheetOpen(false), 'thread-report')
+  useBackClose(!!deleteMessageId, () => setDeleteMessageId(null), 'thread-delete-message')
+  useBackClose(!!infoNotice, () => setInfoNotice(null), 'thread-info')
   // Fetched independently of whatever the caller passed in — a chat opened
   // via "Message Seller" (Polymart/Feed) won't have otherIsAdmin set on the
   // conversation object the way one opened from the Inbox row does, so this
@@ -1504,6 +1519,10 @@ function Chats({ session, pendingChat, onClearPending, onThreadOpenChange }) {
   const [resolving, setResolving] = useState(false)
   const [inboxRefreshKey, setInboxRefreshKey] = useState(0)
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
+
+  // Back from an open conversation returns to the inbox (not the home tab).
+  useBackClose(!!openConversation, () => handleCloseThread(), 'chat-thread')
+  useBackClose(!!infoNotice, () => setInfoNotice(null), 'chats-info')
 
   useEffect(() => {
     onThreadOpenChange?.(!!openConversation)

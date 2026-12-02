@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
+import { useBackClose } from './UseBackClose'
 
 function GradientLogo() {
   return (
@@ -21,6 +22,79 @@ function GradientLogo() {
       }}>
         PolyNet
       </h1>
+    </div>
+  )
+}
+
+// Turns the technical errors Supabase returns into one plain sentence.
+function friendlyAuthError(error, mode) {
+  const msg = (error?.message || '').toLowerCase()
+  const code = (error?.code || '').toLowerCase()
+  if (msg.includes('failed to fetch') || msg.includes('network') || error?.name === 'AuthRetryableFetchError') {
+    return 'No internet connection. Check your data or Wi-Fi and try again.'
+  }
+  if (code === 'user_already_exists' || msg.includes('already registered') || msg.includes('already been registered')) {
+    return 'That email already has an account. Tap Log In instead.'
+  }
+  if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) {
+    return 'Wrong email or password. Please try again.'
+  }
+  if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) {
+    return 'Please confirm your email first. Check your inbox and spam folder.'
+  }
+  if (code === 'weak_password' || msg.includes('at least')) {
+    return 'Your password is too short. Use at least 6 characters.'
+  }
+  if (code === 'email_address_invalid' || code === 'validation_failed' || msg.includes('invalid format') || msg.includes('email address') && msg.includes('invalid')) {
+    return 'That email address does not look right. Please check it.'
+  }
+  if (code.includes('rate_limit') || msg.includes('rate limit') || msg.includes('too many')) {
+    return 'Too many attempts. Please wait a few minutes and try again.'
+  }
+  return mode === 'login'
+    ? 'Could not log you in. Please try again.'
+    : 'Could not create your account. Please try again.'
+}
+
+// Password field with a show/hide eye, so people can check what they typed.
+function PasswordInput({ value, onChange, placeholder, autoComplete, marginBottom = '12px' }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div style={{ position: 'relative', marginBottom }}>
+      <input
+        type={visible ? 'text' : 'password'}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        autoComplete={autoComplete}
+        style={{ ...inputStyle, marginBottom: 0, paddingRight: '48px' }}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible(v => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        style={{
+          position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)',
+          width: '36px', height: '36px', border: 'none', background: 'transparent',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', color: 'var(--text-muted)',
+        }}
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {visible ? (
+            <>
+              <path d="M3 3l18 18" />
+              <path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.7A17 17 0 0 0 2 12s3.5 6 10 6c1.5 0 2.8-.3 4-.8" />
+              <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+            </>
+          ) : (
+            <>
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+              <circle cx="12" cy="12" r="3" />
+            </>
+          )}
+        </svg>
+      </button>
     </div>
   )
 }
@@ -227,12 +301,18 @@ function AuthScreen({ onSignUpSuccess }) {
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
 
+  // Phone back button: close the popup first, and from Create Account go back
+  // to Log In (instead of leaving the app).
+  useBackClose(view === 'signup', () => setView('login'), 'auth-signup')
+  useBackClose(forgotPasswordOpen, () => setForgotPasswordOpen(false), 'auth-forgot')
+  useBackClose(showConfirmModal, () => dismissConfirmModal(), 'auth-confirm-email')
+
   async function handleLogin(e) {
     e.preventDefault()
     setLoginLoading(true)
     setLoginMessage('')
     const { error } = await supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword })
-    if (error) setLoginMessage(error.message)
+    if (error) setLoginMessage(friendlyAuthError(error, 'login'))
     setLoginLoading(false)
   }
 
@@ -252,7 +332,11 @@ function AuthScreen({ onSignUpSuccess }) {
 
     if (error) {
       console.log('signUp error:', error)
-      setSuMessage(JSON.stringify(error, null, 2))
+      setSuMessage(friendlyAuthError(error, 'signup'))
+    } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      // Supabase hides "already registered" by returning a user with no
+      // identities instead of an error, so catch it here.
+      setSuMessage('That email already has an account. Tap Log In instead.')
     } else {
       setShowConfirmModal(true)
       onSignUpSuccess?.()
@@ -318,12 +402,12 @@ function AuthScreen({ onSignUpSuccess }) {
                 onChange={e => setLoginEmail(e.target.value)}
                 style={inputStyle}
               />
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Password"
                 value={loginPassword}
                 onChange={e => setLoginPassword(e.target.value)}
-                style={{ ...inputStyle, marginBottom: '20px' }}
+                autoComplete="current-password"
+                marginBottom="20px"
               />
               <motion.button whileTap={{ scale: 0.96 }} type="submit" disabled={loginLoading} style={primaryButtonStyle}>
                 {loginLoading ? 'Logging in...' : 'Log In'}
@@ -340,7 +424,7 @@ function AuthScreen({ onSignUpSuccess }) {
             </form>
 
             {loginMessage && (
-              <p style={{ color: 'var(--app-accent)', textAlign: 'center', marginTop: '16px', fontSize: '13px' }}>
+              <p style={{ color: '#EF4444', textAlign: 'center', marginTop: '16px', fontSize: '13px', fontWeight: 600 }}>
                 {loginMessage}
               </p>
             )}
@@ -376,19 +460,18 @@ function AuthScreen({ onSignUpSuccess }) {
                 onChange={e => setSuEmail(e.target.value)}
                 style={inputStyle}
               />
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Password"
                 value={suPassword}
                 onChange={e => setSuPassword(e.target.value)}
-                style={inputStyle}
+                autoComplete="new-password"
               />
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Confirm password"
                 value={suConfirmPassword}
                 onChange={e => setSuConfirmPassword(e.target.value)}
-                style={{ ...inputStyle, marginBottom: '20px' }}
+                autoComplete="new-password"
+                marginBottom="20px"
               />
               <motion.button whileTap={{ scale: 0.96 }} type="submit" disabled={suLoading} style={primaryButtonStyle}>
                 {suLoading ? 'Creating account...' : 'Create Account'}

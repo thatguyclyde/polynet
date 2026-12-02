@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 import CampusSwitch from './CampusSwitch'
 import { cacheGet, cacheSet, cacheUpdate, isStale } from './screenCache'
 import { FeedSkeleton } from './Skeleton'
@@ -523,6 +524,15 @@ function Feed({ session, onStartChat }) {
 
   const [reportPostId, setReportPostId] = useState(null)
   const [reportedNotice, setReportedNotice] = useState(false)
+
+  // Phone back button closes the top-most open layer, one at a time.
+  // Declared oldest-to-newest; the hook closes the most recently opened first.
+  useBackClose(composerOpen, () => setComposerOpen(false), 'feed-composer')
+  useBackClose(!!viewingPost, () => { setViewingPost(null); setOpenMenuId(null) }, 'feed-post-viewer')
+  useBackClose(!!deletePostId, () => setDeletePostId(null), 'feed-delete-post')
+  useBackClose(!!sharingPost, () => setSharingPost(null), 'feed-share')
+  useBackClose(!!reportPostId, () => setReportPostId(null), 'feed-report')
+  useBackClose(reportedNotice, () => setReportedNotice(false), 'feed-reported')
 
   // ── Dynamic header height ──────────────────────────────────────────
   // Measures the fixed title block's REAL rendered height via

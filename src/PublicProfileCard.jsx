@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
+import { useBackClose } from './UseBackClose'
 import { getDisplayName } from './DisplayName'
 
 const SOCIAL_ICON_MAP = {
@@ -36,6 +37,11 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
   const [canRecommend, setCanRecommend] = useState(false)
   const [recBusy, setRecBusy] = useState(false)
   const [recError, setRecError] = useState('')
+
+  // Phone back button: first press shrinks the enlarged avatar, the next
+  // closes the card. Must stay above the early return below.
+  useBackClose(!!userId, () => onClose(), 'profile-card')
+  useBackClose(viewingAvatar, () => setViewingAvatar(false), 'profile-card-avatar')
 
   useEffect(() => {
     let cancelled = false

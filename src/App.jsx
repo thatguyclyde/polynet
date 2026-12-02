@@ -531,8 +531,10 @@ function App() {
   // all of those earlier screens automatically.
   useBackClose(page !== 'feed', () => setPage('feed'), 'home-tab')
   useBackClose(showProfile, () => setShowProfile(false), 'profile')
-  useBackClose(chatThreadOpen, () => setChatThreadOpen(false), 'chat-thread')
-  useBackClose(listingDetailOpen, () => setListingDetailOpen(false), 'listing-detail')
+  useBackClose(showNotifications, () => setShowNotifications(false), 'notifications')
+  // The open chat thread and the open listing are closed by back inside
+  // Chats.jsx and PolyMart.jsx themselves, because that is where their state
+  // lives. They only report open/closed up to here (to hide the tab bar).
 
   function handleTabClick(targetId) {
     if (navigator.vibrate) navigator.vibrate(8)
