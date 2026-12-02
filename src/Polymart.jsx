@@ -863,7 +863,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     const hasMultiple = images.length > 1
 
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+      <div className="app-scroll" style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
         {/* Title on the left, "Back" as a plain text control on the right —
             no arrow icon. */}
         <div style={{
@@ -1077,12 +1077,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
       <div style={{
         padding: '18px 20px 14px',
         background: headerBg,
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120,
-          transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
+        position: 'relative', flexShrink: 0, zIndex: 120,
         textAlign: 'left',
       }}>
         <h1 style={{
@@ -1436,7 +1435,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
           for the now-fixed header above it. Header/search/filters above
           this point always render for real — only the section below swaps
           between skeleton cards and actual listings. */}
-      <div style={{ background: listingsAreaBg, minHeight: '40vh', paddingTop: '78px' }}>
+      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: listingsAreaBg }}>
 
         <div style={{ padding: '12px 20px 4px' }}>
           {/* Search bar (65%) + My Listings button (remaining 35%) — the

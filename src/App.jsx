@@ -752,9 +752,8 @@ function App() {
             onDragEnd={handleDragEnd}
             animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-            className="app-scroll"
             style={{
-              width: '100%', height: '100%', overflowY: 'auto', touchAction: 'pan-y',
+              width: '100%', height: '100%', overflow: 'hidden', touchAction: 'pan-y',
             }}
           >
             {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}

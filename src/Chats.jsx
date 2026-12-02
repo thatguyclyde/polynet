@@ -694,14 +694,13 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
   const blockTargetName = confirmBlockChat ? otherPartyOf(confirmBlockChat, session.user.id).otherName : ''
 
   return (
-    <div style={{ minHeight: '100%', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
       <div
         ref={headerRef}
         style={{
           padding: '18px 20px 20px',
           background: headerBg,
-          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120,
-          transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
+          position: 'relative', flexShrink: 0, zIndex: 120,
         }}
       >
         <div style={{ textAlign: 'left' }}>
@@ -733,7 +732,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
           after the header/tab bar) instead of '100vh' (the raw device
           viewport, taller than that) is what stops the stray scroll when
           the list is short — no second scroll container needed for that. */}
-      <div style={{ paddingTop: `${headerHeight}px` }}>
+      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain' }}>
       {loading ? (
         <InboxSkeleton />
       ) : conversations.length === 0 ? (
@@ -1528,13 +1527,7 @@ function Chats({ session, pendingChat, onClearPending, onThreadOpenChange }) {
 
   // The scrolling box is whichever ancestor scrolls (App's tab area).
   function findScroller() {
-    let el = rootRef.current?.parentElement
-    while (el && el !== document.body) {
-      const oy = getComputedStyle(el).overflowY
-      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return el
-      el = el.parentElement
-    }
-    return null
+    return rootRef.current?.querySelector('.app-scroll') || null
   }
   function openThreadKeepingScroll(c) {
     const sc = findScroller()
@@ -1586,7 +1579,7 @@ function Chats({ session, pendingChat, onClearPending, onThreadOpenChange }) {
   }
 
   return (
-    <div ref={rootRef} style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden' }}>
+    <div ref={rootRef} style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
       <Inbox session={session} onOpenThread={openThreadKeepingScroll} isDark={isDark} refreshSignal={inboxRefreshKey} />
 
       {resolving && (

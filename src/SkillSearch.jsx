@@ -392,12 +392,11 @@ function SkillSearch({ session, onStartChat }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
       {/* Fixed title block — same structure as PolyMart's and Feed's. */}
       <div style={{
         padding: '18px 20px 14px', background: headerBg,
-        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120, textAlign: 'left',
-        transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
+        position: 'relative', flexShrink: 0, zIndex: 120, textAlign: 'left',
       }}>
         <h1 style={{
           margin: 0,
@@ -414,7 +413,7 @@ function SkillSearch({ session, onStartChat }) {
         </p>
       </div>
 
-      <div style={{ background: areaBg, minHeight: '100vh', paddingTop: '78px', paddingBottom: '90px' }}>
+      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
         <div style={{ padding: '12px 20px 6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>

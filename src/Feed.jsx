@@ -1006,7 +1006,7 @@ function Feed({ session, onStartChat }) {
   const postDivider = isDark ? '#000000' : 'var(--app-border)'
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif', position: 'relative' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
 
       {/* TITLE — genuinely position:fixed. Ref'd + observed for its real
           rendered height, which the content below matches exactly. */}
@@ -1015,8 +1015,7 @@ function Feed({ session, onStartChat }) {
         style={{
           padding: '18px 20px 14px',
           background: headerBg,
-          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120,
-          transform: 'translateZ(0)', willChange: 'transform', backfaceVisibility: 'hidden',
+          position: 'relative', flexShrink: 0, zIndex: 120,
         }}
       >
         <div style={{ textAlign: 'left' }}>
@@ -1042,7 +1041,7 @@ function Feed({ session, onStartChat }) {
       {/* Content sits under the fixed title via a simple paddingTop match
           — no pull-to-refresh, no touch handling, no transform here
           anymore. This is plain, ordinary scrolling content. */}
-      <div style={{ paddingTop: `${headerHeight}px` }}>
+      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain' }}>
 
         {/* FILTERS */}
         <div style={{ padding: '0 20px 12px', background: headerBg }}>
