@@ -27,7 +27,7 @@ function whatsappUrlFor(digits) {
   return `https://wa.me/${digits}`
 }
 
-function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageButton }) {
+function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageButton, allowRecommend = false }) {
   const [profile, setProfile] = useState(null)
   const [skills, setSkills] = useState([])
   const [loading, setLoading] = useState(true)
@@ -321,7 +321,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   </button>
                 )}
 
-                {!isOwnProfile && (canRecommend || iRecommended) && (
+                {allowRecommend && !isOwnProfile && (canRecommend || iRecommended) && (
                   <button
                     type="button"
                     onClick={toggleRecommend}
@@ -344,7 +344,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   </button>
                 )}
 
-                {!isOwnProfile && !canRecommend && !iRecommended && (
+                {allowRecommend && !isOwnProfile && !canRecommend && !iRecommended && (
                   <p style={{ margin: '12px 0 0', fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
                     Chat with {firstName} first to be able to recommend them.
                   </p>

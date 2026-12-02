@@ -613,8 +613,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
       .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, profiles(full_name, department, avatar_url, is_admin, admin_title)')
       .eq('sold', false)
       .order('created_at', { ascending: false })
-    if (scope === 'all') query = query.eq('shared_all', true)
-    else if (myRegion) query = query.eq('region', myRegion)
+    if (scope === 'all') {
+      // Everything visible: my own campus plus whatever other campuses shared.
+      if (myRegion) query = query.or(`shared_all.eq.true,region.eq."${myRegion}"`)
+      else query = query.eq('shared_all', true)
+    } else if (myRegion) query = query.eq('region', myRegion)
     const { data, error } = await query
     if (error) console.error('Fetch error:', error.message)
     if (data) {

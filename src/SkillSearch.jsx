@@ -694,6 +694,7 @@ function SkillSearch({ session, onStartChat }) {
             session={session}
             onClose={() => setViewingProfileId(null)}
             onMessage={handleMessageUser}
+            allowRecommend
           />
         </div>
       )}

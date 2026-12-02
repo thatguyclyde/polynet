@@ -624,8 +624,11 @@ function Feed({ session, onStartChat }) {
       .order('created_at', { ascending: false })
       .limit(30)
 
-    if (scope === 'all') query = query.eq('shared_all', true)
-    else if (myRegion) query = query.eq('region', myRegion)
+    if (scope === 'all') {
+      // Everything visible: my own campus plus whatever other campuses shared.
+      if (myRegion) query = query.or(`shared_all.eq.true,region.eq."${myRegion}"`)
+      else query = query.eq('shared_all', true)
+    } else if (myRegion) query = query.eq('region', myRegion)
     // Posts disappear after 7 days (admin posts never expire).
     query = query.or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     const { data, error } = await query

@@ -165,7 +165,17 @@ function App() {
   const [checking, setChecking] = useState(true)
   const [networkError, setNetworkError] = useState(false)
   const [retrying, setRetrying] = useState(false)
-  const [page, setPage] = useState('feed')
+  // Remember the current tab across a refresh (per browser tab session).
+  const [page, setPageRaw] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('polynet_tab')
+      return TABS.some(t => t.id === saved) ? saved : 'feed'
+    } catch { return 'feed' }
+  })
+  function setPage(next) {
+    setPageRaw(next)
+    try { sessionStorage.setItem('polynet_tab', typeof next === 'string' ? next : 'feed') } catch {}
+  }
   const [showProfile, setShowProfile] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const [notifications, setNotifications] = useState([])
@@ -302,6 +312,8 @@ function App() {
         // Also drop every saved screen, so the next person to sign in on this
         // phone can never see the previous person's saved data.
         clearCache()
+        try { sessionStorage.removeItem('polynet_tab') } catch {}
+        setPageRaw('feed')
         setOnboarded(null)
         setIsAdminUser(false)
         setHasSeenWalkthrough(true)
@@ -622,9 +634,21 @@ function App() {
             0%, 100% { opacity: 0.2; transform: scale(0.8); }
             50% { opacity: 1; transform: scale(1.2); }
           }
+          /* A popup/sheet is open: freeze the page behind it. */
+          html[data-layer-open] .app-scroll { overflow: hidden !important; }
+          html[data-layer-open], html[data-layer-open] body { overflow: hidden; }
         `}</style>
 
         <Suspense fallback={<div style={{minHeight: '100vh', background: 'var(--page-bg)'}} /> }>
+          {/* Tap anywhere outside the notifications panel to close it. Sits
+              above the page and tab bar (so nothing else can be tapped), but
+              below the bell, which stays tappable. */}
+          {showNotifications && (
+            <div
+              onClick={() => setShowNotifications(false)}
+              style={{ position: 'fixed', inset: 0, zIndex: 149, background: 'transparent', touchAction: 'none' }}
+            />
+          )}
           {!hideChrome && <InstallPrompt />}
           {!hideChrome && (
           <div style={{
@@ -701,7 +725,7 @@ function App() {
               </div>
               <motion.div
                 whileTap={{ scale: 0.85 }}
-                onClick={() => setShowProfile(true)}
+                onClick={() => { if (showNotifications) { setShowNotifications(false); return } setShowProfile(true) }}
                 style={{
                   width: '38px', height: '38px', borderRadius: '50%', overflow: 'hidden',
                   background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -729,9 +753,13 @@ function App() {
             animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
             style={{
-              width: '100%', height: '100%', overflowY: 'auto', touchAction: 'pan-y',
+              width: '100%', height: '100%', touchAction: 'pan-y',
             }}
           >
+           {/* Scrolling happens in this inner box, NOT in the dragged/animated
+               box above. A scrolling element that also gets a transform makes
+               the fixed headers flicker while you scroll. */}
+           <div className="app-scroll" style={{ width: '100%', height: '100%', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}>
             {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}
             {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
             {page === 'polymart' && (
@@ -749,6 +777,7 @@ function App() {
                 onThreadOpenChange={setChatThreadOpen}
               />
             )}
+           </div>
           </motion.div>
         </div>
         </Suspense>

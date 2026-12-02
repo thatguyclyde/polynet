@@ -551,8 +551,11 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
 
+  const hasLoadedRef = useRef(false)
   useEffect(() => {
-    fetchConversations()
+    // Only the very first load shows the skeleton. Coming back from a chat
+    // refreshes quietly, so the list keeps its height and scroll position.
+    fetchConversations(!hasLoadedRef.current)
     const interval = setInterval(() => fetchConversations(false), 6000)
     return () => clearInterval(interval)
   }, [refreshSignal])
@@ -571,6 +574,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       .order('last_message_at', { ascending: false })
     if (error) console.error('Error fetching conversations:', error.message)
     setConversations(data || [])
+    hasLoadedRef.current = true
     if (showLoading) setLoading(false)
   }
 

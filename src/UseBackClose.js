@@ -42,8 +42,19 @@ function pushSentinel() {
   } catch (e) { /* history not available: back button just won't close layers */ }
 }
 
+// While any popup/sheet/viewer is open, freeze the page scrolling behind it
+// (see the [data-layer-open] rule in App.jsx). This stops the page underneath
+// from scrolling or flickering while you scroll inside a sheet.
+const NON_OVERLAY_KEYS = ['home-tab', 'skill-results']
+function applyScrollLock() {
+  if (typeof document === 'undefined') return
+  const locked = stack.some(l => !NON_OVERLAY_KEYS.includes(l.key))
+  document.documentElement.toggleAttribute('data-layer-open', locked)
+}
+
 function reconcile() {
   reconcileTimer = null
+  applyScrollLock()
   // A history.back() of ours is still in flight; wait for it to land first.
   if (ignorePops > 0) { schedule(40); return }
   if (stack.length > 0 && !sentinelPushed) {
@@ -56,6 +67,7 @@ function reconcile() {
 }
 
 function schedule(delay = 0) {
+  applyScrollLock()
   if (reconcileTimer !== null) return
   reconcileTimer = setTimeout(reconcile, delay)
 }
