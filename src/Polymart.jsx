@@ -1142,16 +1142,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
             <motion.div
               key="polymart-composer-panel"
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
               style={{
-                position: 'fixed', left: 0, right: 0, bottom: 0, margin: '0 auto', zIndex: 160,
-                width: '100%', maxWidth: '480px', maxHeight: '94vh',
+                // Full screen: no floating sheet, nothing behind it to shift.
+                position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 160,
+                width: '100%', height: '100dvh',
                 background: isDark ? '#000000' : 'var(--card-bg)',
-                borderRadius: '26px 26px 0 0',
-                boxShadow: '0 -12px 40px rgba(0,0,0,0.3)',
                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
               }}
             >
@@ -1159,12 +1158,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
               {/* Gradient header */}
               <div style={{
-                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: '10px 20px 20px',
+                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 'calc(14px + env(safe-area-inset-top, 0px)) 20px 14px',
                 background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
               }}>
                 <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
                 <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
-                <div style={{ position: 'relative', width: '40px', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.55)', margin: '0 auto 14px' }} />
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff' }}>List an item</h2>
@@ -1186,9 +1184,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                 </div>
               </div>
 
-              <div style={{ overflowY: 'auto', flex: 1, padding: '0 20px 20px' }}>
+              <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, padding: '0 20px 12px', overscrollBehavior: 'contain' }}>
                 {/* Photos */}
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '18px 0 8px' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '10px 0 6px' }}>
                   <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Photos</span>
                   <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
                     {imagePreviews.length}/{MAX_LISTING_IMAGES}
@@ -1198,14 +1196,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                 {imagePreviews.length === 0 ? (
                   <label
                     style={{
-                      height: '120px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
-                      alignItems: 'center', justifyContent: 'center', gap: '7px', textAlign: 'center',
+                      height: '92px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', justifyContent: 'center', gap: '4px', textAlign: 'center',
                       borderRadius: '16px', border: '1.5px dashed var(--app-accent)',
                       background: 'var(--app-accent-soft)', cursor: uploading ? 'default' : 'pointer',
                     }}
                   >
                     <div style={{
-                      width: '46px', height: '46px', borderRadius: '50%',
+                      width: '36px', height: '36px', borderRadius: '50%',
                       background: 'linear-gradient(135deg, #7C3AED, #EC4899)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       boxShadow: '0 5px 12px rgba(124,58,237,0.4)',
@@ -1328,7 +1326,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   placeholder="Condition, size, pickup location..."
-                  rows={3}
+                  rows={2}
                   style={{ ...composerInput, resize: 'none', fontFamily: 'inherit', lineHeight: 1.4 }}
                 />
 
@@ -1345,7 +1343,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         onClick={() => setCategory(cat.id)}
                         style={{
                           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px',
-                          height: '60px', borderRadius: '12px', fontSize: '11.5px', fontWeight: 600,
+                          height: '50px', borderRadius: '12px', fontSize: '11.5px', fontWeight: 600,
                           cursor: 'pointer', textAlign: 'center', boxSizing: 'border-box', padding: '0 4px',
                           background: isSelected ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'var(--app-accent-soft)',
                           boxShadow: isSelected ? '0 4px 10px rgba(124,58,237,0.3)' : 'none',
@@ -1369,7 +1367,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                     role="switch" aria-checked={shareAll} tabIndex={0}
                     onKeyDown={e => { if (e.key === 'Enter') setShareAll(v => !v) }}
                     style={{
-                      display: 'flex', alignItems: 'center', gap: '12px', marginTop: '14px', padding: '11px 14px',
+                      display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', padding: '9px 14px',
                       borderRadius: '14px', cursor: 'pointer',
                       border: shareAll ? '1.5px solid var(--app-accent)' : '1.5px solid var(--app-border-soft)',
                       background: shareAll ? 'var(--app-accent-soft)' : 'transparent',
@@ -1674,14 +1672,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 }
 
 const composerInput = {
-  width: '100%', padding: '12px 14px', borderRadius: '12px',
+  width: '100%', padding: '10px 14px', borderRadius: '12px',
   border: '1.5px solid var(--app-border-soft)', background: 'var(--input-bg)',
   fontSize: '16px', color: 'var(--text-strong)', outline: 'none',
   boxSizing: 'border-box', display: 'block',
 }
 
 const composerLabel = {
-  display: 'block', margin: '18px 0 6px', fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
+  display: 'block', margin: '10px 0 5px', fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
 }
 
 export default PolyMart
