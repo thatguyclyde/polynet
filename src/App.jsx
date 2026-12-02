@@ -624,7 +624,11 @@ function App() {
     return (
       <div style={{
         background: 'var(--page-bg)',
-        minHeight: '100vh',
+        // A fixed-size frame (not minHeight) so each screen can pin its header
+        // and scroll only its own content area; the page itself never scrolls.
+        height: '100vh',
+        maxHeight: '100dvh',
+        overflow: 'hidden',
         fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
         display: 'flex',
         flexDirection: 'column',
@@ -743,7 +747,7 @@ function App() {
           </div>
         )}
 
-        <div style={{ flex: 1, position: 'relative', overflow: 'hidden', paddingBottom: chatThreadOpen ? 0 : '58px' }}>
+        <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           <motion.div
             key={page}
            drag={hideChrome ? false : 'x'}
@@ -753,7 +757,8 @@ function App() {
             animate={{ x: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
             style={{
-              width: '100%', height: '100%', overflow: 'hidden', touchAction: 'pan-y',
+              position: 'absolute', top: 0, left: 0, right: 0, bottom: chatThreadOpen ? 0 : '58px',
+              overflow: 'hidden', touchAction: 'pan-y',
             }}
           >
             {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}
