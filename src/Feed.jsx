@@ -81,10 +81,10 @@ function parsePostHash() {
   } catch { return null }
 }
 
-// Posts stay on the author's campus unless shared. For now only admins can
-// share a post with all campuses. To open it to every student, set this to
-// true AND update stamp_post_region() in the campus SQL (it enforces the rule).
-const STUDENTS_CAN_SHARE_ACROSS_CAMPUSES = false
+// Posts stay on the author's campus unless shared. Everyone (students and admins)
+// gets the "my campus only / all campuses" switch on every kind of post. The
+// database (stamp_post_region) has the final say: if it doesn't allow a student's
+// share, the post stays on their campus and they are told so after posting.
 
 const LIKE_RED = '#ED4956'
 const BRAND_PURPLE = '#7C3AED'
@@ -879,17 +879,21 @@ function Feed({ session, onStartChat, onOverlayChange }) {
       shared_all: canShareAll && shareAll,
     }
     if (composerStarter && kindColumnOk) payload.post_kind = composerStarter
-    let { error } = await supabase.from('feed_posts').insert(payload)
+    let { data: inserted, error } = await supabase.from('feed_posts').insert(payload).select('shared_all').single()
     if (error && payload.post_kind && isKindColumnError(error)) {
       // Column not added yet: post without the label rather than failing.
       kindColumnOk = false
       delete payload.post_kind
-      ;({ error } = await supabase.from('feed_posts').insert(payload))
+      ;({ data: inserted, error } = await supabase.from('feed_posts').insert(payload).select('shared_all').single())
     }
 
     if (!error) {
       closeComposer()
       fetchPosts()
+      // Asked for all campuses but the database kept it on this campus: say so.
+      if (payload.shared_all && inserted && !inserted.shared_all) {
+        setLinkNotice("Posted to your campus only. Sharing with all campuses isn't switched on for students yet.")
+      }
     }
     setPosting(false)
   }
@@ -1138,7 +1142,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     })
   }
 
-  const canShareAll = isAdmin || STUDENTS_CAN_SHARE_ACROSS_CAMPUSES
+  const canShareAll = true
 
   const shareToggle = canShareAll ? (
     <div
@@ -1153,8 +1157,8 @@ function Feed({ session, onStartChat, onOverlayChange }) {
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Share with all campuses</div>
-        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Students from every campus will see this post</div>
+        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>{shareAll ? 'Post to all campuses' : 'My campus only'}</div>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>{shareAll ? 'Students from every campus will see this post' : 'Switch on to share with every campus'}</div>
       </div>
       <div style={{ width: '42px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative', background: shareAll ? BRAND_PURPLE : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
         <div style={{ position: 'absolute', top: '3px', left: shareAll ? '21px' : '3px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
