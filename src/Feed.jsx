@@ -23,15 +23,27 @@ const FILTERS = [
   { id: 'other', label: 'Other', color: '#F59E0B', bg: 'rgba(245,158,11,0.14)' },
 ]
 
-// Choices on the New Post screen: one icon and one word each, nothing else.
-// The starter types only set the category and the hint inside the text box;
-// the person writes everything themselves.
+// Choices on the New Post screen: one icon and one word each. Picking a type
+// sets the category, a hint inside the text box, and a label (icon + word) that
+// is saved with the post and shown on it. The person writes everything themselves.
 const POST_STARTERS = [
-  { id: 'question', title: 'Question', color: '#2563EB', category: 'school', placeholder: 'What do you want to ask?' },
-  { id: 'lost', title: 'Lost & Found', color: '#D97706', category: 'other', placeholder: 'What was lost or found, and where?' },
-  { id: 'services', title: 'Services', color: '#0D9488', category: 'other', placeholder: 'What service do you need or offer?' },
-  { id: 'event', title: 'Event', color: '#16A34A', category: 'other', placeholder: "What's happening, when and where?" },
+  { id: 'question', title: 'Question', color: '#2563EB', gradient: 'linear-gradient(135deg, #60A5FA 0%, #2563EB 100%)', category: 'school', placeholder: 'What do you want to ask?' },
+  { id: 'lost', title: 'Lost & Found', color: '#D97706', gradient: 'linear-gradient(135deg, #FBBF24 0%, #D97706 100%)', category: 'other', placeholder: 'What was lost or found, and where?' },
+  { id: 'services', title: 'Services', color: '#0D9488', gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%)', category: 'other', placeholder: 'What service do you need or offer?' },
+  { id: 'event', title: 'Event', color: '#16A34A', gradient: 'linear-gradient(135deg, #4ADE80 0%, #16A34A 100%)', category: 'other', placeholder: "What's happening, when and where?" },
 ]
+const POST_KINDS = Object.fromEntries(POST_STARTERS.map(st => [st.id, st]))
+
+// The labels are saved in a feed_posts.post_kind column (see post_kind.sql). If the
+// column hasn't been added yet, the app quietly carries on without labels.
+let kindColumnOk = true
+const feedSelect = () => `
+  id, content, post_type, ${kindColumnOk ? 'post_kind, ' : ''}created_at, author_id, image_url, region, shared_all,
+  profiles(full_name, department, avatar_url, is_admin, admin_title),
+  likes:post_likes(count),
+  comments:feed_comments(count)
+`
+const isKindColumnError = (e) => !!e && /post_kind/i.test(e.message || '')
 
 // Small stroke icons for the New Post screen (self-contained, no icon file needed).
 const COMPOSER_ICON_PATHS = {
@@ -47,6 +59,23 @@ function ComposerIcon({ name, size = 22, color = 'currentColor' }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {COMPOSER_ICON_PATHS[name]}
     </svg>
+  )
+}
+
+// The coloured icon + word label shown on a post (and in the composer).
+function KindPill({ kind }) {
+  const k = POST_KINDS[kind]
+  if (!k) return null
+  return (
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 11px 3px 4px',
+      borderRadius: '999px', background: `${k.color}1A`, border: `1px solid ${k.color}40`,
+    }}>
+      <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: k.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <ComposerIcon name={kind} size={12} color="#fff" />
+      </span>
+      <span style={{ fontSize: '11.5px', fontWeight: 800, color: k.color }}>{k.title}</span>
+    </div>
   )
 }
 
@@ -714,12 +743,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     if (showLoading) setLoading(true)
     let query = supabase
       .from('feed_posts')
-      .select(`
-        id, content, post_type, created_at, author_id, image_url, region, shared_all,
-        profiles(full_name, department, avatar_url, is_admin, admin_title),
-        likes:post_likes(count),
-        comments:feed_comments(count)
-      `)
+      .select(feedSelect())
       .order('created_at', { ascending: false })
       .limit(30)
 
@@ -731,6 +755,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     // Posts disappear after 7 days (admin posts never expire).
     query = query.or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     const { data, error } = await query
+    if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchPosts(showLoading) }
 
     if (error) console.error('Error fetching posts:', error.message)
 
@@ -767,15 +792,11 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   async function fetchLinkedPost(id) {
     const { data, error } = await supabase
       .from('feed_posts')
-      .select(`
-        id, content, post_type, created_at, author_id, image_url, region, shared_all,
-        profiles(full_name, department, avatar_url, is_admin, admin_title),
-        likes:post_likes(count),
-        comments:feed_comments(count)
-      `)
+      .select(feedSelect())
       .eq('id', id)
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .maybeSingle()
+    if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchLinkedPost(id) }
 
     // Same rule as the feed: other campuses' posts are only visible when shared.
     const visible = data && (data.shared_all || !myRegion || data.region === myRegion)
@@ -850,13 +871,21 @@ function Feed({ session, onStartChat, onOverlayChange }) {
       }
     }
 
-    const { error } = await supabase.from('feed_posts').insert({
+    const payload = {
       author_id: session.user.id,
       content: newContent,
       post_type: newCategory,
       image_url: imageUrl,
       shared_all: canShareAll && shareAll,
-    })
+    }
+    if (composerStarter && kindColumnOk) payload.post_kind = composerStarter
+    let { error } = await supabase.from('feed_posts').insert(payload)
+    if (error && payload.post_kind && isKindColumnError(error)) {
+      // Column not added yet: post without the label rather than failing.
+      kindColumnOk = false
+      delete payload.post_kind
+      ;({ error } = await supabase.from('feed_posts').insert(payload))
+    }
 
     if (!error) {
       closeComposer()
@@ -1359,6 +1388,12 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                   </div>
                 </div>
 
+                {POST_KINDS[post.post_kind] && (
+                  <div style={{ margin: '0 16px 8px', display: 'flex' }}>
+                    <KindPill kind={post.post_kind} />
+                  </div>
+                )}
+
                 {post.image_url && (
                   <div style={{
                     position: 'relative',
@@ -1579,26 +1614,29 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                     <div style={{ padding: '20px 18px 28px' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                         {[
-                          { id: 'photo', title: 'Photo', color: '#7C3AED', onPick: () => fileInputRef.current?.click() },
-                          { id: 'text', title: 'Text', color: '#DB2777', onPick: () => { setComposerStarter(null); setComposerStep('text') } },
-                          ...POST_STARTERS.map(st => ({ id: st.id, title: st.title, color: st.color, onPick: () => startFromStarter(st) })),
+                          { id: 'photo', title: 'Photo', color: '#7C3AED', gradient: 'linear-gradient(135deg, #A78BFA 0%, #7C3AED 100%)', onPick: () => { setComposerStarter(null); fileInputRef.current?.click() } },
+                          { id: 'text', title: 'Text', color: '#DB2777', gradient: 'linear-gradient(135deg, #F472B6 0%, #DB2777 100%)', onPick: () => { setComposerStarter(null); setComposerStep('text') } },
+                          ...POST_STARTERS.map(st => ({ id: st.id, title: st.title, color: st.color, gradient: st.gradient, onPick: () => startFromStarter(st) })),
                         ].map(opt => (
                           <div
                             key={opt.id}
                             onClick={opt.onPick}
                             style={{
-                              display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '14px',
-                              padding: '16px', borderRadius: '18px', cursor: 'pointer',
-                              border: '1.5px solid var(--app-border-soft)', background: 'var(--page-bg)',
+                              position: 'relative', overflow: 'hidden',
+                              display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '16px',
+                              padding: '16px', borderRadius: '20px', cursor: 'pointer',
+                              background: `${opt.color}14`, border: `1.5px solid ${opt.color}40`,
                             }}
                           >
+                            <div style={{ position: 'absolute', right: '-18px', top: '-18px', width: '70px', height: '70px', borderRadius: '50%', background: `${opt.color}1F` }} />
                             <div style={{
-                              width: '44px', height: '44px', borderRadius: '14px',
-                              background: `${opt.color}1A`, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              position: 'relative', width: '46px', height: '46px', borderRadius: '15px',
+                              background: opt.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              boxShadow: `0 6px 14px ${opt.color}55`,
                             }}>
-                              <ComposerIcon name={opt.id} size={22} color={opt.color} />
+                              <ComposerIcon name={opt.id} size={23} color="#fff" />
                             </div>
-                            <div style={{ fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>{opt.title}</div>
+                            <div style={{ position: 'relative', fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>{opt.title}</div>
                           </div>
                         ))}
                       </div>
@@ -1697,6 +1735,11 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
                   {composerStep === 'text' && (
                     <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                      {activeStarter && (
+                        <div style={{ marginBottom: '12px', display: 'flex' }}>
+                          <KindPill kind={activeStarter.id} />
+                        </div>
+                      )}
                       <textarea
                         value={newContent}
                         onChange={e => setNewContent(e.target.value)}
