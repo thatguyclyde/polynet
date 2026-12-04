@@ -23,6 +23,12 @@ const POST_STARTERS = [
 ]
 const POST_KINDS = Object.fromEntries(POST_STARTERS.map(st => [st.id, st]))
 
+// Options in the feed's category filter: "All" first, then each category.
+const FILTER_OPTIONS = [
+  { id: 'all', title: 'All', color: '#A855F7', gradient: 'linear-gradient(135deg, #C084FC 0%, #7C3AED 100%)' },
+  ...POST_STARTERS,
+]
+
 // The labels are saved in a feed_posts.post_kind column (see post_kind.sql). If the
 // column hasn't been added yet, the app quietly carries on without labels.
 let kindColumnOk = true
@@ -36,6 +42,7 @@ const isKindColumnError = (e) => !!e && /post_kind/i.test(e.message || '')
 
 // Small stroke icons for the New Post screen (self-contained, no icon file needed).
 const COMPOSER_ICON_PATHS = {
+  all: <><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>,
   question: <><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></>,
   lost: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
   services: <><rect width="20" height="14" x="2" y="7" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></>,
@@ -529,6 +536,11 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const postsScopeRef = useRef(init.scope0)
   const scopeRef = useRef(init.scope0)
   scopeRef.current = scope
+  // Category filter ('all' or a category id). Always opens on All, never remembered.
+  const [kindFilter, setKindFilter] = useState('all')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const kindRef = useRef('all')
+  kindRef.current = kindFilter
   const [shareAll, setShareAll] = useState(false)
 
   const [composerOpen, setComposerOpen] = useState(false)
@@ -590,6 +602,8 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     onOverlayChange?.(composerOpen)
     return () => onOverlayChange?.(false)
   }, [composerOpen])
+  // The category dropdown closes on Back too.
+  useBackClose(filterOpen, () => setFilterOpen(false), 'feed-filter')
   // An open comment section closes on Back too (it sits under the viewer/popups, so they close first).
   useBackClose(openComments !== null, () => setOpenComments(null), 'feed-comments')
   useBackClose(!!viewingPost, () => { setViewingPost(null); setOpenMenuId(null) }, 'feed-post-viewer')
@@ -626,6 +640,8 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   // without the loading skeleton). Runs on arrival and when the campus tab changes.
   useEffect(() => {
     if (!regionLoaded) return
+    // A category view is always fetched fresh from the server (the cache only holds the unfiltered feed).
+    if (kindFilter !== 'all') { fetchPosts(true); return }
     const entry = cacheGet(keyPosts(scope))
     if (entry) {
       postsScopeRef.current = scope
@@ -637,11 +653,12 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     } else {
       fetchPosts(true)
     }
-  }, [scope, regionLoaded])
+  }, [scope, regionLoaded, kindFilter])
 
   // Keep the cache in step with local changes (likes, new comments, deletes),
   // so leaving and returning never shows older data than you just saw.
   useEffect(() => {
+    if (kindRef.current !== 'all') return // never put a filtered list into the unfiltered cache
     cacheUpdate(keyPosts(postsScopeRef.current), { posts, likeCounts, commentCounts })
   }, [posts, likeCounts, commentCounts])
   useEffect(() => { cacheUpdate(keyLikes, Array.from(likedIds)) }, [likedIds])
@@ -673,12 +690,13 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     if (!linkTargetId || loading) return
     const target = posts.find(p => p.id === linkTargetId) || (linkedPost?.id === linkTargetId ? linkedPost : null)
     if (!target) return
+    if (kindFilter !== 'all' && target.post_kind !== kindFilter) { setKindFilter('all'); return }
     const el = document.getElementById(`feedpost-${linkTargetId}`)
     if (!el) return
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     setHighlightId(linkTargetId)
     finishLink()
-  }, [linkTargetId, linkedPost, posts, loading])
+  }, [linkTargetId, linkedPost, posts, loading, kindFilter])
 
   // Let the flash fade after a moment.
   useEffect(() => {
@@ -721,6 +739,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
   async function fetchPosts(showLoading = true) {
     const fetchScope = scope
+    const fetchKind = kindFilter
     if (showLoading) setLoading(true)
     let query = supabase
       .from('feed_posts')
@@ -735,6 +754,8 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     } else if (myRegion) query = query.eq('region', myRegion)
     // Posts disappear after 7 days (admin posts never expire).
     query = query.or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    // Category filter, done on the server so every category searches all posts, not just the latest 30.
+    if (fetchKind !== 'all') query = query.eq('post_kind', fetchKind)
     const { data, error } = await query
     if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchPosts(showLoading) }
 
@@ -747,16 +768,16 @@ function Feed({ session, onStartChat, onOverlayChange }) {
         nextLikeCounts[p.id] = p.likes?.[0]?.count ?? 0
         nextCommentCounts[p.id] = p.comments?.[0]?.count ?? 0
       })
-      cacheSet(keyPosts(fetchScope), { posts: data, likeCounts: nextLikeCounts, commentCounts: nextCommentCounts })
-      // Only touch the screen if the person is still on the tab this was for.
-      if (fetchScope === scopeRef.current) {
+      if (fetchKind === 'all') cacheSet(keyPosts(fetchScope), { posts: data, likeCounts: nextLikeCounts, commentCounts: nextCommentCounts })
+      // Only touch the screen if the person is still on the tab and category this was for.
+      if (fetchScope === scopeRef.current && fetchKind === kindRef.current) {
         postsScopeRef.current = fetchScope
         setPosts(data)
         setLikeCounts(nextLikeCounts)
         setCommentCounts(nextCommentCounts)
       }
     }
-    if (showLoading && fetchScope === scopeRef.current) setLoading(false)
+    if (showLoading && fetchScope === scopeRef.current && fetchKind === kindRef.current) setLoading(false)
   }
 
   // Done with the link: forget it and remove #post-… from the address, so
@@ -1148,10 +1169,13 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   )
 
   // A post opened from a shared link that isn't in the normal list is shown at the top.
-  const displayPosts = linkedPost && !posts.some(p => p.id === linkedPost.id) ? [linkedPost, ...posts] : posts
+  const displayPosts = linkedPost && !posts.some(p => p.id === linkedPost.id) && (kindFilter === 'all' || linkedPost.post_kind === kindFilter)
+    ? [linkedPost, ...posts]
+    : posts
   const filteredPosts = displayPosts
 
   const activeStarter = POST_STARTERS.find(st => st.id === composerStarter) || null
+  const activeFilterOpt = FILTER_OPTIONS.find(o => o.id === kindFilter) || FILTER_OPTIONS[0]
   const canPost = (!!newContent.trim() || !!imageFile) && !uploading
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
@@ -1200,8 +1224,91 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
         <div style={{ paddingTop: '4px', background: headerBg }}><PushPrompt session={session} /></div>
 
-        {/* CAMPUS SWITCH */}
-        <div style={{ padding: '0 20px 12px', background: headerBg, display: 'flex', justifyContent: 'flex-end' }}>
+        {/* CATEGORY FILTER (left) and CAMPUS SWITCH (right) */}
+        <div style={{
+          position: 'relative', zIndex: filterOpen ? 100 : 1,
+          padding: '0 20px 12px', background: headerBg,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+        }}>
+          <div style={{ position: 'relative' }}>
+            <div
+              onClick={() => setFilterOpen(o => !o)}
+              role="button"
+              aria-haspopup="listbox"
+              aria-expanded={filterOpen}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '7px',
+                padding: '4px 10px 4px 5px', borderRadius: '999px', cursor: 'pointer',
+                background: `${activeFilterOpt.color}1A`, border: `1.5px solid ${activeFilterOpt.color}55`,
+                transition: 'background 0.2s, border-color 0.2s',
+              }}
+            >
+              <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: activeFilterOpt.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ComposerIcon name={activeFilterOpt.id} size={12} color="#fff" />
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: activeFilterOpt.color }}>{activeFilterOpt.title}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={activeFilterOpt.color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                style={{ transform: filterOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }}>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+
+            {filterOpen && (
+              <div onClick={() => setFilterOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 1 }} />
+            )}
+            <AnimatePresence>
+              {filterOpen && (
+                <motion.div
+                  key="filter-panel"
+                  role="listbox"
+                  initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] } }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.14 } }}
+                  style={{
+                    position: 'absolute', top: 'calc(100% + 8px)', left: 0, zIndex: 2,
+                    minWidth: '210px', maxHeight: 'min(60vh, 340px)', overflowY: 'auto',
+                    padding: '6px', borderRadius: '18px', transformOrigin: 'top left',
+                    background: 'var(--card-bg)', border: '1px solid var(--app-border-soft)',
+                    boxShadow: '0 12px 32px rgba(0,0,0,0.22)',
+                  }}
+                >
+                  {FILTER_OPTIONS.map(opt => {
+                    const selected = kindFilter === opt.id
+                    return (
+                      <div
+                        key={opt.id}
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => { setKindFilter(opt.id); setFilterOpen(false) }}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: '10px',
+                          padding: '9px 10px', borderRadius: '12px', cursor: 'pointer',
+                          background: selected ? `${opt.color}14` : 'transparent',
+                        }}
+                      >
+                        <span style={{
+                          width: '30px', height: '30px', borderRadius: '10px', flexShrink: 0,
+                          background: opt.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          boxShadow: `0 4px 10px ${opt.color}40`,
+                        }}>
+                          <ComposerIcon name={opt.id} size={16} color="#fff" />
+                        </span>
+                        <span style={{ flex: 1, fontSize: '13.5px', fontWeight: 800, whiteSpace: 'nowrap', color: selected ? opt.color : 'var(--text-strong)' }}>
+                          {opt.title}
+                        </span>
+                        {selected && (
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={opt.color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                        )}
+                      </div>
+                    )
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
         </div>
 
@@ -1209,7 +1316,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
         <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: '90px' }}>
           {filteredPosts.length === 0 && (
             <div style={{ textAlign: 'center', padding: '70px 30px' }}>
-              <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No posts here yet</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{kindFilter === 'all' ? 'No posts here yet' : `No ${activeFilterOpt.title} posts yet`}</p>
             </div>
           )}
           {filteredPosts.map(post => {
