@@ -22,6 +22,9 @@ export function usePushNotifications(session) {
   )
   const [subscribing, setSubscribing] = useState(false)
   const [isSubscribed, setIsSubscribed] = useState(false)
+  // True once we've actually checked whether this device is already subscribed
+  // (so nothing flashes on screen before we know).
+  const [ready, setReady] = useState(false)
 
   const supported =
     typeof window !== 'undefined' &&
@@ -34,7 +37,8 @@ export function usePushNotifications(session) {
     navigator.serviceWorker.ready.then(async (registration) => {
       const existing = await registration.pushManager.getSubscription()
       setIsSubscribed(!!existing)
-    })
+      setReady(true)
+    }).catch(() => setReady(true))
   }, [supported])
 
   const subscribe = useCallback(async () => {
@@ -108,5 +112,5 @@ export function usePushNotifications(session) {
     setIsSubscribed(false)
   }, [supported])
 
-  return { supported, permission, isSubscribed, subscribing, subscribe, unsubscribe }
+  return { supported, ready, permission, isSubscribed, subscribing, subscribe, unsubscribe }
 }

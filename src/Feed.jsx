@@ -10,6 +10,7 @@ import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
 import { createNotification } from './notifications'
+import PushPrompt from './PushPrompt'
 
 const CATEGORY_STYLES = {
   school: { label: 'School Related', color: 'var(--success)', bg: 'rgba(22,163,74,0.12)' },
@@ -1042,6 +1043,8 @@ function Feed({ session, onStartChat }) {
           — no pull-to-refresh, no touch handling, no transform here
           anymore. This is plain, ordinary scrolling content. */}
       <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain' }}>
+
+        <div style={{ paddingTop: '4px', background: headerBg }}><PushPrompt session={session} /></div>
 
         {/* FILTERS */}
         <div style={{ padding: '0 20px 12px', background: headerBg }}>

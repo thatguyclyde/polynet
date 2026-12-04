@@ -30,12 +30,22 @@ self.addEventListener('push', (event) => {
   event.waitUntil(showPush(data))
 })
 
-async function showPush(data) {
+async function showPush(raw) {
+  // The sender may wrap the notification row ({ record: {...} }) or send it
+  // flat, and the text may be called body, message or content. Accept all.
+  const data = Object.assign({}, raw && (raw.record || raw.notification || raw.payload), raw)
+  const text = data.body || data.message || data.content || data.text || ''
   const type = data.type || 'general'
   const isChat = type === 'message' || type === 'listing_message'
   const tag = data.tag || 'polynet-' + type
   const name = data.actor_name || 'Someone'
-  let title = data.title || 'PolyNet'
+  const defaultTitles = {
+    message: name !== 'Someone' ? name : 'New message',
+    listing_message: name !== 'Someone' ? name : 'New message about your listing',
+    like: 'New like',
+    comment: 'New comment',
+  }
+  let title = data.title && data.title !== 'PolyNet' ? data.title : (defaultTitles[type] || 'PolyNet')
   let count = 1
 
   // Several chat alerts in a row become one: "3 new messages from Tendai"
@@ -54,7 +64,7 @@ async function showPush(data) {
   }
 
   const options = {
-    body: data.body || data.message || 'You have a new notification',
+    body: text || 'Open PolyNet to see what\'s new',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png', // small white silhouette for the Android status bar
     tag, // same tag replaces the earlier alert instead of piling up

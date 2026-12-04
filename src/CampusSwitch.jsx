@@ -1,6 +1,16 @@
 // Compact two-segment switch: "my campus" | "All". Small enough to sit beside
 // a search bar or at the end of a filter row. Both screens use this one
 // component so the control looks identical everywhere.
+// Short codes so the switch stays tiny whatever the campus is called.
+const SHORT = {
+  bulawayo: 'BYO', gweru: 'GWE', gwanda: 'GWA', harare: 'HRE',
+  kwekwe: 'KWE', marondera: 'MAR', masvingo: 'MSV', mutare: 'MUT',
+}
+function shortLabel(name) {
+  if (!name) return 'Mine'
+  return SHORT[name.trim().toLowerCase()] || name.trim().slice(0, 3).toUpperCase()
+}
+
 function CampusSwitch({ value, onChange, myLabel, isDark }) {
   const isAll = value === 'all'
   const trackBg = isDark ? 'rgba(255,255,255,0.08)' : 'var(--input-bg)'
@@ -29,9 +39,9 @@ function CampusSwitch({ value, onChange, myLabel, isDark }) {
         transform: isAll ? 'translateX(100%)' : 'translateX(0)',
         transition: 'transform 0.2s ease',
       }} />
-      <div role="button" tabIndex={0} aria-pressed={!isAll} style={seg(!isAll)}
+      <div role="button" tabIndex={0} aria-pressed={!isAll} aria-label={myLabel || 'My campus'} title={myLabel || 'My campus'} style={seg(!isAll)}
         onClick={() => onChange('mine')} onKeyDown={e => { if (e.key === 'Enter') onChange('mine') }}>
-        {myLabel || 'Mine'}
+        {shortLabel(myLabel)}
       </div>
       <div role="button" tabIndex={0} aria-pressed={isAll} style={seg(isAll)}
         onClick={() => onChange('all')} onKeyDown={e => { if (e.key === 'Enter') onChange('all') }}>
