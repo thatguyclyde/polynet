@@ -1157,8 +1157,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>{shareAll ? 'Post to all campuses' : 'My campus only'}</div>
-        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>{shareAll ? 'Students from every campus will see this post' : 'Switch on to share with every campus'}</div>
+        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Share to all campuses</div>
       </div>
       <div style={{ width: '42px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative', background: shareAll ? BRAND_PURPLE : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
         <div style={{ position: 'absolute', top: '3px', left: shareAll ? '21px' : '3px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
