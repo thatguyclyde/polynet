@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Home, Handshake, Store, MessageCircle, UserCircle, WifiOff } from 'lucide-react'
 import { supabase } from './supabase'
@@ -176,6 +176,15 @@ function App() {
     setPageRaw(next)
     try { sessionStorage.setItem('polynet_tab', typeof next === 'string' ? next : 'feed') } catch {}
   }
+  // Which way the tab just moved, so the new screen can glide in from that side
+  // with a little weight instead of snapping in.
+  const prevPageRef = useRef(page)
+  const slideDir = (() => {
+    const from = TABS.findIndex(t => t.id === prevPageRef.current)
+    const to = TABS.findIndex(t => t.id === page)
+    return to === from ? 0 : (to > from ? 1 : -1)
+  })()
+  useEffect(() => { prevPageRef.current = page }, [page])
   const [showProfile, setShowProfile] = useState(false)
   const [showNotifications, setShowNotifications] = useState(false)
   const [notifications, setNotifications] = useState([])
@@ -754,8 +763,14 @@ function App() {
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.5}
             onDragEnd={handleDragEnd}
-            animate={{ x: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+            // New tab: fades in while gliding ~24px from the side it lives on,
+            // on an iOS-style ease (fast start, long soft landing).
+            initial={{ opacity: 0, x: slideDir * 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{
+              x: { type: 'spring', stiffness: 230, damping: 30, mass: 1 },
+              opacity: { duration: 0.26, ease: [0.32, 0.72, 0, 1] },
+            }}
             style={{
               position: 'absolute', top: 0, left: 0, right: 0, bottom: chatThreadOpen ? 0 : '58px',
               overflow: 'hidden', touchAction: 'pan-y',

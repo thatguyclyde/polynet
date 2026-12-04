@@ -164,7 +164,7 @@ function ListingCardSkeleton({ height = 120 }) {
 // time; only this section swaps out while listings are loading.
 function ListingsGridSkeleton() {
   return (
-    <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+    <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
       <SkeletonShimmerStyle />
       {[0, 1, 2, 3, 4, 5].map(i => <ListingCardSkeleton key={i} />)}
     </div>
@@ -890,13 +890,13 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
           layoutId={`listing-visual-${l.id}`}
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
           onClick={() => images.length > 0 && setViewingImage(true)}
-          style={{ width: '100%', height: '260px', position: 'relative', overflow: 'hidden', cursor: images.length > 0 ? 'pointer' : 'default' }}
+          style={{ width: '100%', aspectRatio: '4 / 3', maxHeight: '60vh', position: 'relative', overflow: 'hidden', background: 'var(--app-accent-soft)', cursor: images.length > 0 ? 'pointer' : 'default' }}
         >
           {images.length > 0 ? (
             <img
               src={images[imageIndex]}
               alt={l.title}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               onError={(e) => { e.target.style.display = 'none' }}
             />
           ) : (
@@ -1573,7 +1573,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
             <div style={{
               padding: '16px 20px', display: 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px',
             }}>
               {filtered.map(l => {
                 const thumb = getListingImages(l)[0]
@@ -1597,7 +1597,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   >
                     {/* Shared layoutId with the detail page's hero image — this
                         drives the zoom-in transition on tap. */}
-                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', height: '120px', overflow: 'hidden' }}>
+                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', overflow: 'hidden' }}>
                       {thumb ? (
                         <img
                           src={thumb}
