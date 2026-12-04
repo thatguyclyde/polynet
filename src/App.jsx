@@ -144,7 +144,11 @@ function NetworkErrorScreen({ onRetry, retrying }) {
 const AWAITING_CONFIRMATION_KEY = 'polynet_awaiting_confirmation'
 
 function App() {
-  const [splash, setSplash] = useState(true)
+  // Show the splash only once per browser-tab session, so reloading the page
+  // goes straight back into the app instead of replaying it.
+  const [splash, setSplash] = useState(() => {
+    try { return sessionStorage.getItem('polynet_splash_done') !== '1' } catch { return true }
+  })
   const [session, setSession] = useState(null)
   // null = not yet known (still checking or errored), true/false = confirmed
   const [onboarded, setOnboarded] = useState(null)
@@ -185,7 +189,18 @@ function App() {
     return to === from ? 0 : (to > from ? 1 : -1)
   })()
   useEffect(() => { prevPageRef.current = page }, [page])
-  const [showProfile, setShowProfile] = useState(false)
+  // Remember whether the Profile overlay is open across a refresh (per browser
+  // tab session), the same way the current tab is remembered above.
+  const [showProfile, setShowProfileRaw] = useState(() => {
+    try { return sessionStorage.getItem('polynet_profile_open') === '1' } catch { return false }
+  })
+  function setShowProfile(open) {
+    setShowProfileRaw(open)
+    try {
+      if (open) sessionStorage.setItem('polynet_profile_open', '1')
+      else sessionStorage.removeItem('polynet_profile_open')
+    } catch {}
+  }
   const [showNotifications, setShowNotifications] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [myAvatar, setMyAvatar] = useState(null)
@@ -322,7 +337,9 @@ function App() {
         // phone can never see the previous person's saved data.
         clearCache()
         try { sessionStorage.removeItem('polynet_tab') } catch {}
+        try { sessionStorage.removeItem('polynet_profile_open') } catch {}
         setPageRaw('feed')
+        setShowProfileRaw(false)
         setOnboarded(null)
         setIsAdminUser(false)
         setHasSeenWalkthrough(true)
@@ -585,7 +602,14 @@ function App() {
     setPage('chats')
   }
 
-  if (splash) return <SplashScreen onDone={() => setSplash(false)} />
+  if (splash) return (
+    <SplashScreen
+      onDone={() => {
+        try { sessionStorage.setItem('polynet_splash_done', '1') } catch {}
+        setSplash(false)
+      }}
+    />
+  )
   if (checking) return <ComingSoonDots />
   if (confirmingOnReturn) return <LoggingInScreen />
   if (networkError) return <NetworkErrorScreen onRetry={handleRetry} retrying={retrying} />
