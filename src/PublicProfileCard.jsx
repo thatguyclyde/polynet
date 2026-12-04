@@ -245,12 +245,23 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   {displayName}{isOwnProfile ? ' (You)' : ''}
                 </div>
                 <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                  {profile?.department || 'No department set'}{profile?.year_of_study ? ` · Year ${profile.year_of_study}` : ''}{profile?.region ? ` · ${profile.region}` : ''}
+                  {profile?.department || 'No department set'}{profile?.year_of_study ? ` · Year ${profile.year_of_study}` : ''}
                 </div>
+
+                {profile?.region && (
+                  <div style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '10px',
+                    padding: '4px 11px 4px 9px', borderRadius: '999px', background: 'rgba(124,58,237,0.12)',
+                    color: BRAND_PURPLE, fontSize: '12px', fontWeight: 700,
+                  }}>
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+                    {profile.region}
+                  </div>
+                )}
 
                 {recCount > 0 && (
                   <div style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '10px',
+                    display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '10px', marginLeft: profile?.region ? '6px' : 0,
                     padding: '4px 11px', borderRadius: '999px', background: 'rgba(22,163,74,0.12)',
                     color: '#16A34A', fontSize: '12px', fontWeight: 700,
                   }}>

@@ -9,8 +9,7 @@ import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
 
-const FUZZY_THRESHOLD = 0.6
-const FUZZY_MIN_LENGTH = 3 // below this, only exact substring matches — live typing on 1-2 letters would match almost everything
+const FUZZY_MIN_LENGTH = 4 // typo-tolerance only for words this long; shorter words must match exactly or by their start
 const MAX_CHIPS = 3
 
 // Filter chips above the Browse grid. Categories are derived from each
@@ -179,21 +178,46 @@ function gradientFor(name) {
   return TILE_GRADIENTS[h % TILE_GRADIENTS.length]
 }
 
-// Fraction of the query's letters that can be found in the target (each
-// target letter used at most once) — typo-tolerant matching without needing
-// a full fuzzy-search library.
-function letterOverlapRatio(query, target) {
-  const q = query.toLowerCase()
-  const remaining = target.toLowerCase().split('')
-  let matches = 0
-  for (const ch of q) {
-    const idx = remaining.indexOf(ch)
-    if (idx !== -1) {
-      matches++
-      remaining.splice(idx, 1)
+// Edit distance (insert / delete / swap-letters / replace), so "graphc" is 1
+// away from "graphic" and "plaiting" is 1 away from "plaiting"/"plating".
+function editDistance(a, b) {
+  const al = a.length, bl = b.length
+  if (!al) return bl
+  if (!bl) return al
+  const d = Array.from({ length: al + 1 }, (_, i) => [i, ...Array(bl).fill(0)])
+  for (let j = 0; j <= bl; j++) d[0][j] = j
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+      }
     }
   }
-  return matches / q.length
+  return d[al][bl]
+}
+
+function wordsOf(text) {
+  return text.toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean)
+}
+
+// How well one typed word matches a skill name, 0..1:
+//  1    = the word starts a word in the skill ("graph" -> Graphic Design), or
+//         (for 4+ letters) appears inside it
+//  0.8  = a close misspelling of a word in it (1 slip for 4-7 letters, 2 for 8+)
+//  0    = no real match. Scattered shared letters no longer count.
+function tokenScore(token, words, fullLower) {
+  if (words.some(w => w.startsWith(token))) return 1
+  if (token.length >= 4 && fullLower.includes(token)) return 1
+  if (token.length >= FUZZY_MIN_LENGTH) {
+    const maxSlips = token.length >= 8 ? 2 : 1
+    for (const w of words) {
+      const d = Math.min(editDistance(token, w), editDistance(token, w.slice(0, token.length)))
+      if (d <= maxSlips) return 0.8
+    }
+  }
+  return 0
 }
 
 function Avatar({ url, name, size = 46 }) {
@@ -333,7 +357,8 @@ function SkillSearch({ session, onStartChat }) {
   const results = useMemo(() => {
     if (!trimmed) return []
     const lower = trimmed.toLowerCase()
-    const useFuzzy = trimmed.length >= FUZZY_MIN_LENGTH
+    const tokens = wordsOf(trimmed)
+    if (tokens.length === 0) return []
     // If the query points at a catalog skill (a tapped tile, or an alias word
     // like "nails"), people who listed any of that skill's related words match too.
     const related = POPULAR_SKILLS.find(p =>
@@ -343,10 +368,13 @@ function SkillSearch({ session, onStartChat }) {
     const byUser = new Map()
     others.forEach(row => {
       const rowLower = row.skill_name.toLowerCase()
-      const isSubstring = rowLower.includes(lower) || relatedTerms.some(t => rowLower.includes(t))
-      const overlap = useFuzzy ? letterOverlapRatio(trimmed, row.skill_name) : 0
-      if (!isSubstring && overlap < FUZZY_THRESHOLD) return
-      const score = isSubstring ? 1 : overlap
+      const rowWords = wordsOf(row.skill_name)
+      // Every typed word has to match something in this skill.
+      const tokenScores = tokens.map(t => tokenScore(t, rowWords, rowLower))
+      let score = tokenScores.every(v => v > 0) ? Math.min(...tokenScores) : 0
+      // Related catalog words: short ones ("dj", "mc", "cv") must be a whole word.
+      if (score < 1 && relatedTerms.some(t => t.length <= 3 ? rowWords.includes(t) : rowLower.includes(t))) score = 1
+      if (score === 0) return
       let entry = byUser.get(row.user_id)
       if (!entry) {
         entry = {
@@ -646,9 +674,19 @@ function SkillSearch({ session, onStartChat }) {
                             Year {r.year}
                           </span>
                         )}
-                        {(r.department || r.region) && (
+                        {r.region && (
+                          <span style={{
+                            flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px',
+                            padding: '1px 8px 1px 6px', borderRadius: '6px', fontSize: '10.5px', fontWeight: 800,
+                            background: 'var(--app-accent-soft)', color: 'var(--app-accent)',
+                          }}>
+                            <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+                            {r.region}
+                          </span>
+                        )}
+                        {r.department && (
                           <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-muted)' }}>
-                            {[r.region, r.department].filter(Boolean).join(' · ')}
+                            {r.department}
                           </span>
                         )}
                       </div>
