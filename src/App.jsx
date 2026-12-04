@@ -172,6 +172,8 @@ function App() {
   // Remember the current tab across a refresh (per browser tab session).
   const [page, setPageRaw] = useState(() => {
     try {
+      // A shared post link (#post-…) always opens the Feed tab.
+      if (/^#post-/.test(window.location.hash)) return 'feed'
       const saved = sessionStorage.getItem('polynet_tab')
       return TABS.some(t => t.id === saved) ? saved : 'feed'
     } catch { return 'feed' }
@@ -192,7 +194,10 @@ function App() {
   // Remember whether the Profile overlay is open across a refresh (per browser
   // tab session), the same way the current tab is remembered above.
   const [showProfile, setShowProfileRaw] = useState(() => {
-    try { return sessionStorage.getItem('polynet_profile_open') === '1' } catch { return false }
+    try {
+      if (/^#post-/.test(window.location.hash)) return false // a shared post link wins
+      return sessionStorage.getItem('polynet_profile_open') === '1'
+    } catch { return false }
   })
   function setShowProfile(open) {
     setShowProfileRaw(open)
@@ -573,6 +578,20 @@ function App() {
   // The open chat thread and the open listing are closed by back inside
   // Chats.jsx and PolyMart.jsx themselves, because that is where their state
   // lives. They only report open/closed up to here (to hide the tab bar).
+
+  // A shared post link opened while the app is already running: go to the Feed
+  // (Feed.jsx then scrolls to the post), closing Profile/notifications on top.
+  useEffect(() => {
+    function onHash() {
+      if (/^#post-/.test(window.location.hash)) {
+        setPage('feed')
+        setShowProfile(false)
+        setShowNotifications(false)
+      }
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   function handleTabClick(targetId) {
     if (navigator.vibrate) navigator.vibrate(8)
