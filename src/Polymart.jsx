@@ -1144,31 +1144,32 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
             <motion.div
               key="polymart-composer-panel"
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 24 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
+              // Rises from the bottom like an iOS sheet: quick start, long soft
+              // landing. Leaves a little faster than it arrived.
+              initial={{ y: '100%' }}
+              animate={{ y: 0, transition: { duration: 0.46, ease: [0.32, 0.72, 0, 1] } }}
+              exit={{ y: '100%', transition: { duration: 0.32, ease: [0.4, 0, 0.6, 1] } }}
               style={{
                 // Full screen: no floating sheet, nothing behind it to shift.
                 position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 160,
                 width: '100%', height: '100dvh',
                 background: isDark ? '#000000' : 'var(--card-bg)',
-                display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                display: 'flex', flexDirection: 'column', overflow: 'hidden', willChange: 'transform',
               }}
             >
               <style>{`.pm-field:focus { border-color: var(--app-accent) !important; box-shadow: 0 0 0 3px var(--app-accent-soft); }`}</style>
 
               {/* Gradient header */}
               <div style={{
-                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 'calc(10px + env(safe-area-inset-top, 0px)) 20px 10px',
+                position: 'relative', flexShrink: 0, overflow: 'hidden', padding: 'calc(20px + env(safe-area-inset-top, 0px)) 20px 18px',
                 background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
               }}>
                 <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
                 <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#fff' }}>List an item</h2>
-                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'rgba(255,255,255,0.88)' }}>
+                    <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff' }}>List an item</h2>
+                    <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: 'rgba(255,255,255,0.88)' }}>
                       Add photos and details so buyers know what to expect
                     </p>
                   </div>
