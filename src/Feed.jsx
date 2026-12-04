@@ -23,33 +23,32 @@ const FILTERS = [
   { id: 'other', label: 'Other', color: '#F59E0B', bg: 'rgba(245,158,11,0.14)' },
 ]
 
-// Ready-made starting points shown on the New Post screen. Each one drops a
-// short template into the text box (and picks a sensible category), so people
-// know what a good post looks like. They are plain text posts, nothing new is
-// stored in the database.
+// Choices on the New Post screen: one icon and one word each, nothing else.
+// The starter types only set the category and the hint inside the text box;
+// the person writes everything themselves.
 const POST_STARTERS = [
-  { id: 'lost', emoji: '🔍', title: 'Lost & Found', hint: 'Lost or found something?', color: '#2563EB', bg: 'rgba(37,99,235,0.10)', category: 'other',
-    tip: 'Say where and when. Keep one detail to yourself so only the real owner can describe it.',
-    template: '🔍 LOST / FOUND: \nWhere: \nWhen: \nHow to reach me: ' },
-  { id: 'ask', emoji: '🙋', title: 'Ask campus', hint: 'Get answers from students', color: '#7C3AED', bg: 'rgba(124,58,237,0.10)', category: 'school',
-    tip: 'The more detail you give, the better the answers you get.',
-    template: '🙋 Question: \n\nMore details: ' },
-  { id: 'offer', emoji: '🛠️', title: 'Offering a skill', hint: 'Hair, design, tutoring...', color: '#D97706', bg: 'rgba(217,119,6,0.10)', category: 'other',
-    tip: 'Say what you do, where, and your price if you like. People can message you in chat.',
-    template: '🛠️ Offering: \nWhere: \nPrice: \nMessage me to book!' },
-  { id: 'help', emoji: '🤝', title: 'Looking for help', hint: 'Need a hand or a service?', color: '#0D9488', bg: 'rgba(13,148,136,0.10)', category: 'other',
-    tip: 'Say what you need, by when, and your budget if you have one.',
-    template: '🤝 Looking for: \nBy when: \nBudget: ' },
-  { id: 'event', emoji: '🎉', title: 'Campus event', hint: 'Parties, talks, meetups', color: '#DB2777', bg: 'rgba(219,39,119,0.10)', category: 'other',
-    tip: 'Add the date, time and place so nobody has to ask.',
-    template: '🎉 EVENT: \nDate & time: \nPlace: \nDetails: ' },
-  { id: 'study', emoji: '📚', title: 'Study group', hint: 'Find people to study with', color: '#16A34A', bg: 'rgba(22,163,74,0.10)', category: 'school',
-    tip: 'Name the course, when and where you meet, and how many people you want.',
-    template: '📚 Study group for: \nWhen: \nWhere: \nSpots: ' },
+  { id: 'question', title: 'Question', color: '#2563EB', category: 'school', placeholder: 'What do you want to ask?' },
+  { id: 'lost', title: 'Lost & Found', color: '#D97706', category: 'other', placeholder: 'What was lost or found, and where?' },
+  { id: 'services', title: 'Services', color: '#0D9488', category: 'other', placeholder: 'What service do you need or offer?' },
+  { id: 'event', title: 'Event', color: '#16A34A', category: 'other', placeholder: "What's happening, when and where?" },
 ]
 
-const GOOD_POSTS = ['Lost & found items', 'Events and notices', 'Questions for students', 'Skills you offer', 'Shout-outs and wins']
-const BAD_POSTS = ['Selling items (use PolyMart)', 'Insults or bullying', 'Private info about others', 'Exam leaks or cheating', 'Spam or repeat posts']
+// Small stroke icons for the New Post screen (self-contained, no icon file needed).
+const COMPOSER_ICON_PATHS = {
+  photo: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></>,
+  text: <><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></>,
+  question: <><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></>,
+  lost: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
+  services: <><rect width="20" height="14" x="2" y="7" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></>,
+  event: <><rect width="18" height="18" x="3" y="4" rx="2" ry="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></>,
+}
+function ComposerIcon({ name, size = 22, color = 'currentColor' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {COMPOSER_ICON_PATHS[name]}
+    </svg>
+  )
+}
 
 // A shared link looks like  https://.../#post-<id>  — returns that id, or null.
 function parsePostHash() {
@@ -490,11 +489,11 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const uid = session.user.id
   const keyProfile = `${uid}:feed:profile`
   const keyLikes = `${uid}:feed:likes`
-  const keyScope = `${uid}:feed:scope`
   const keyFilter = `${uid}:feed:filter`
   const keyPosts = (s) => `${uid}:feed:posts:${s}`
   const [init] = useState(() => {
-    const scope0 = cacheGet(keyScope)?.data || 'mine'
+    // The campus switch always opens on All, whatever was picked last time.
+    const scope0 = 'all'
     return {
       scope0,
       filter: cacheGet(keyFilter)?.data || 'all',
@@ -579,6 +578,8 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     onOverlayChange?.(composerOpen)
     return () => onOverlayChange?.(false)
   }, [composerOpen])
+  // An open comment section closes on Back too (it sits under the viewer/popups, so they close first).
+  useBackClose(openComments !== null, () => setOpenComments(null), 'feed-comments')
   useBackClose(!!viewingPost, () => { setViewingPost(null); setOpenMenuId(null) }, 'feed-post-viewer')
   useBackClose(!!deletePostId, () => setDeletePostId(null), 'feed-delete-post')
   useBackClose(!!sharingPost, () => setSharingPost(null), 'feed-share')
@@ -632,7 +633,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     cacheUpdate(keyPosts(postsScopeRef.current), { posts, likeCounts, commentCounts })
   }, [posts, likeCounts, commentCounts])
   useEffect(() => { cacheUpdate(keyLikes, Array.from(likedIds)) }, [likedIds])
-  useEffect(() => { cacheSet(keyScope, scope) }, [scope])
   useEffect(() => { cacheSet(keyFilter, activeFilter) }, [activeFilter])
 
   // ── Shared links: open the exact post ──────────────────────────────
@@ -791,7 +791,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
   function startFromStarter(starter) {
     setComposerStarter(starter.id)
-    setNewContent(starter.template)
     setNewCategory(starter.category)
     setComposerStep('text')
   }
@@ -1145,9 +1144,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const filteredPosts = activeFilter === 'all' ? displayPosts : displayPosts.filter(p => p.post_type === activeFilter)
 
   const activeStarter = POST_STARTERS.find(st => st.id === composerStarter) || null
-  // A starter's template is not a post until the person has filled it in.
-  const templateUntouched = !!activeStarter && newContent.trim() === activeStarter.template.trim()
-  const canPost = !!newContent.trim() && !templateUntouched
+  const canPost = !!newContent.trim()
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1551,11 +1548,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                 <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
                 <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
                 {composerStep !== 'choose' && (
-                  <div onClick={() => {
-                    // Going back from a starter drops its template, so it can't leak into a plain Text post.
-                    if (composerStep === 'text' && composerStarter) { setComposerStarter(null); setNewContent('') }
-                    setComposerStep('choose')
-                  }} role="button" aria-label="Back" style={{
+                  <div onClick={() => setComposerStep('choose')} role="button" aria-label="Back" style={{
                     position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
                     background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
@@ -1583,92 +1576,38 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
                 <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overscrollBehavior: 'contain' }}>
                   {composerStep === 'choose' && (
-                    <div style={{ padding: '20px 18px 28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                      <div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: '-0.3px' }}>What's happening on campus?</div>
-                        <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px', lineHeight: 1.45 }}>
-                          Share a photo, write freely, or pick a starter below.
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '10px' }}>
-                        <div
-                          onClick={() => fileInputRef.current?.click()}
-                          style={{
-                            flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', padding: '16px',
-                            borderRadius: '18px', border: '1.5px solid var(--app-border-soft)',
-                            cursor: 'pointer', background: 'var(--page-bg)',
-                          }}
-                        >
-                          <div style={{ width: '44px', height: '44px', borderRadius: '14px', background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Icon name="camera" size={20} color="#fff" />
+                    <div style={{ padding: '20px 18px 28px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                        {[
+                          { id: 'photo', title: 'Photo', color: '#7C3AED', onPick: () => fileInputRef.current?.click() },
+                          { id: 'text', title: 'Text', color: '#DB2777', onPick: () => { setComposerStarter(null); setComposerStep('text') } },
+                          ...POST_STARTERS.map(st => ({ id: st.id, title: st.title, color: st.color, onPick: () => startFromStarter(st) })),
+                        ].map(opt => (
+                          <div
+                            key={opt.id}
+                            onClick={opt.onPick}
+                            style={{
+                              display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '14px',
+                              padding: '16px', borderRadius: '18px', cursor: 'pointer',
+                              border: '1.5px solid var(--app-border-soft)', background: 'var(--page-bg)',
+                            }}
+                          >
+                            <div style={{
+                              width: '44px', height: '44px', borderRadius: '14px',
+                              background: `${opt.color}1A`, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            }}>
+                              <ComposerIcon name={opt.id} size={22} color={opt.color} />
+                            </div>
+                            <div style={{ fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>{opt.title}</div>
                           </div>
-                          <div>
-                            <div style={{ fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>Photo</div>
-                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.4 }}>Share a picture with campus</div>
-                          </div>
-                        </div>
-
-                        <div
-                          onClick={() => { setComposerStarter(null); setComposerStep('text') }}
-                          style={{
-                            flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', padding: '16px',
-                            borderRadius: '18px', border: '1.5px solid var(--app-border-soft)',
-                            cursor: 'pointer', background: 'var(--page-bg)',
-                          }}
-                        >
-                          <div style={{ width: '44px', height: '44px', borderRadius: '14px', background: 'linear-gradient(135deg, #A855F7 0%, #EC4899 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Icon name="comment" size={20} color="#fff" />
-                          </div>
-                          <div>
-                            <div style={{ fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>Text</div>
-                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.4 }}>Write an update or announcement</div>
-                          </div>
-                        </div>
+                        ))}
                       </div>
 
                       {imageError && (
-                        <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '-8px 4px 0', lineHeight: 1.5 }}>
+                        <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '14px 4px 0', lineHeight: 1.5 }}>
                           {imageError}
                         </p>
                       )}
-
-                      <div>
-                        <div style={{ fontSize: '11.5px', fontWeight: 800, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 2px 10px' }}>
-                          Quick starters
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                          {POST_STARTERS.map(st => (
-                            <div
-                              key={st.id}
-                              onClick={() => startFromStarter(st)}
-                              style={{
-                                padding: '14px 13px', borderRadius: '16px', cursor: 'pointer',
-                                background: st.bg, border: `1.5px solid ${st.color}33`,
-                              }}
-                            >
-                              <div style={{ fontSize: '24px', lineHeight: 1 }}>{st.emoji}</div>
-                              <div style={{ fontWeight: 800, fontSize: '13.5px', color: 'var(--text-strong)', marginTop: '9px' }}>{st.title}</div>
-                              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.35 }}>{st.hint}</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '10px' }}>
-                        <div style={{ flex: 1, padding: '13px', borderRadius: '16px', background: 'rgba(22,163,74,0.08)', border: '1px solid rgba(22,163,74,0.25)' }}>
-                          <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#16A34A', marginBottom: '6px' }}>✅ Great to post</div>
-                          {GOOD_POSTS.map(t => (
-                            <div key={t} style={{ fontSize: '11.5px', color: 'var(--text-strong)', lineHeight: 1.45, marginTop: '4px' }}>• {t}</div>
-                          ))}
-                        </div>
-                        <div style={{ flex: 1, padding: '13px', borderRadius: '16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)' }}>
-                          <div style={{ fontSize: '12.5px', fontWeight: 800, color: '#EF4444', marginBottom: '6px' }}>🚫 Please don't</div>
-                          {BAD_POSTS.map(t => (
-                            <div key={t} style={{ fontSize: '11.5px', color: 'var(--text-strong)', lineHeight: 1.45, marginTop: '4px' }}>• {t}</div>
-                          ))}
-                        </div>
-                      </div>
                     </div>
                   )}
 
@@ -1758,20 +1697,10 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
                   {composerStep === 'text' && (
                     <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                      {activeStarter && (
-                        <div style={{
-                          display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '11px 12px',
-                          borderRadius: '14px', marginBottom: '12px',
-                          background: activeStarter.bg, border: `1px solid ${activeStarter.color}33`,
-                        }}>
-                          <div style={{ fontSize: '20px', lineHeight: 1 }}>{activeStarter.emoji}</div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.45 }}>{activeStarter.tip}</div>
-                        </div>
-                      )}
                       <textarea
                         value={newContent}
                         onChange={e => setNewContent(e.target.value)}
-                        placeholder="Share something with campus..."
+                        placeholder={activeStarter ? activeStarter.placeholder : 'Share something with campus...'}
                         rows={8}
                         autoFocus
                         style={{

@@ -45,7 +45,8 @@ function pushSentinel() {
 // While any popup/sheet/viewer is open, freeze the page scrolling behind it
 // (see the [data-layer-open] rule in App.jsx). This stops the page underneath
 // from scrolling or flickering while you scroll inside a sheet.
-const NON_OVERLAY_KEYS = ['home-tab', 'skill-results']
+// 'feed-comments' is an inline section inside the feed, not an overlay, so the feed must keep scrolling.
+const NON_OVERLAY_KEYS = ['home-tab', 'skill-results', 'feed-comments']
 function applyScrollLock() {
   if (typeof document === 'undefined') return
   const locked = stack.some(l => !NON_OVERLAY_KEYS.includes(l.key))
