@@ -12,25 +12,14 @@ import { getDisplayName } from './DisplayName'
 import { createNotification } from './notifications'
 import PushPrompt from './PushPrompt'
 
-const CATEGORY_STYLES = {
-  school: { label: 'School Related', color: 'var(--success)', bg: 'rgba(22,163,74,0.12)' },
-  other: { label: 'Other', color: '#d97706', bg: 'rgba(217,119,6,0.12)' },
-}
-
-const FILTERS = [
-  { id: 'all', label: 'All', color: '#A855F7', bg: 'rgba(168,85,247,0.18)' },
-  { id: 'school', label: 'School Related', color: '#22C55E', bg: 'rgba(34,197,94,0.14)' },
-  { id: 'other', label: 'Other', color: '#F59E0B', bg: 'rgba(245,158,11,0.14)' },
-]
-
 // Choices on the New Post screen: one icon and one word each. Picking a type
 // sets the category, a hint inside the text box, and a label (icon + word) that
 // is saved with the post and shown on it. The person writes everything themselves.
 const POST_STARTERS = [
-  { id: 'question', title: 'Question', color: '#2563EB', gradient: 'linear-gradient(135deg, #60A5FA 0%, #2563EB 100%)', category: 'school', placeholder: 'What do you want to ask?' },
-  { id: 'lost', title: 'Lost & Found', color: '#D97706', gradient: 'linear-gradient(135deg, #FBBF24 0%, #D97706 100%)', category: 'other', placeholder: 'What was lost or found, and where?' },
-  { id: 'services', title: 'Services', color: '#0D9488', gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%)', category: 'other', placeholder: 'What service do you need or offer?' },
-  { id: 'event', title: 'Event', color: '#16A34A', gradient: 'linear-gradient(135deg, #4ADE80 0%, #16A34A 100%)', category: 'other', placeholder: "What's happening, when and where?" },
+  { id: 'question', title: 'Question', color: '#2563EB', gradient: 'linear-gradient(135deg, #60A5FA 0%, #2563EB 100%)', placeholder: 'What do you want to ask?' },
+  { id: 'lost', title: 'Lost & Found', color: '#D97706', gradient: 'linear-gradient(135deg, #FBBF24 0%, #D97706 100%)', placeholder: 'What was lost or found, and where?' },
+  { id: 'services', title: 'Services', color: '#0D9488', gradient: 'linear-gradient(135deg, #2DD4BF 0%, #0D9488 100%)', placeholder: 'What service do you need or offer?' },
+  { id: 'event', title: 'Event', color: '#16A34A', gradient: 'linear-gradient(135deg, #4ADE80 0%, #16A34A 100%)', placeholder: "What's happening, when and where?" },
 ]
 const POST_KINDS = Object.fromEntries(POST_STARTERS.map(st => [st.id, st]))
 
@@ -47,8 +36,6 @@ const isKindColumnError = (e) => !!e && /post_kind/i.test(e.message || '')
 
 // Small stroke icons for the New Post screen (self-contained, no icon file needed).
 const COMPOSER_ICON_PATHS = {
-  photo: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" /></>,
-  text: <><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></>,
   question: <><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></>,
   lost: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
   services: <><rect width="20" height="14" x="2" y="7" rx="2" ry="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></>,
@@ -518,14 +505,12 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const uid = session.user.id
   const keyProfile = `${uid}:feed:profile`
   const keyLikes = `${uid}:feed:likes`
-  const keyFilter = `${uid}:feed:filter`
   const keyPosts = (s) => `${uid}:feed:posts:${s}`
   const [init] = useState(() => {
     // The campus switch always opens on All, whatever was picked last time.
     const scope0 = 'all'
     return {
       scope0,
-      filter: cacheGet(keyFilter)?.data || 'all',
       profile: cacheGet(keyProfile)?.data || null,
       likes: cacheGet(keyLikes)?.data || null,
       posts: cacheGet(keyPosts(scope0))?.data || null,
@@ -535,7 +520,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const [posts, setPosts] = useState(init.posts?.posts ?? [])
   const [loading, setLoading] = useState(!init.posts)
   const [myAvatar, setMyAvatar] = useState(init.profile?.avatar ?? null)
-  const [activeFilter, setActiveFilter] = useState(init.filter)
   const [myRegion, setMyRegion] = useState(init.profile?.region ?? null)
   const [isAdmin, setIsAdmin] = useState(init.profile?.isAdmin ?? false)
   const [regionLoaded, setRegionLoaded] = useState(!!init.profile)
@@ -550,7 +534,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerStep, setComposerStep] = useState('choose')
   const [newContent, setNewContent] = useState('')
-  const [newCategory, setNewCategory] = useState('school')
   const [posting, setPosting] = useState(false)
   const [imageFile, setImageFile] = useState(null)
   const [imagePreview, setImagePreview] = useState(null)
@@ -662,7 +645,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     cacheUpdate(keyPosts(postsScopeRef.current), { posts, likeCounts, commentCounts })
   }, [posts, likeCounts, commentCounts])
   useEffect(() => { cacheUpdate(keyLikes, Array.from(likedIds)) }, [likedIds])
-  useEffect(() => { cacheSet(keyFilter, activeFilter) }, [activeFilter])
 
   // ── Shared links: open the exact post ──────────────────────────────
   // 1) A link opened while the app is already running.
@@ -691,13 +673,12 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     if (!linkTargetId || loading) return
     const target = posts.find(p => p.id === linkTargetId) || (linkedPost?.id === linkTargetId ? linkedPost : null)
     if (!target) return
-    if (activeFilter !== 'all' && target.post_type !== activeFilter) { setActiveFilter('all'); return }
     const el = document.getElementById(`feedpost-${linkTargetId}`)
     if (!el) return
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     setHighlightId(linkTargetId)
     finishLink()
-  }, [linkTargetId, linkedPost, posts, loading, activeFilter])
+  }, [linkTargetId, linkedPost, posts, loading])
 
   // Let the flash fade after a moment.
   useEffect(() => {
@@ -812,7 +793,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
   function startFromStarter(starter) {
     setComposerStarter(starter.id)
-    setNewCategory(starter.category)
     setComposerStep('text')
   }
 
@@ -828,7 +808,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
   function resetComposerFields() {
     setComposerStep('choose')
     setNewContent('')
-    setNewCategory('school')
     setImageFile(null)
     setImagePreview(null)
     setImageError(null)
@@ -849,7 +828,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
       return
     }
 
-    setComposerStep('photo')
+    if (composerStep !== 'text') setComposerStep('photo')
     setUploading(true)
     const compressed = await compressImage(file)
     setImageFile(compressed)
@@ -874,7 +853,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     const payload = {
       author_id: session.user.id,
       content: newContent,
-      post_type: newCategory,
+      post_type: 'other', // School / Other was removed; the column is kept but no longer used
       image_url: imageUrl,
       shared_all: canShareAll && shareAll,
     }
@@ -1170,10 +1149,10 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
   // A post opened from a shared link that isn't in the normal list is shown at the top.
   const displayPosts = linkedPost && !posts.some(p => p.id === linkedPost.id) ? [linkedPost, ...posts] : posts
-  const filteredPosts = activeFilter === 'all' ? displayPosts : displayPosts.filter(p => p.post_type === activeFilter)
+  const filteredPosts = displayPosts
 
   const activeStarter = POST_STARTERS.find(st => st.id === composerStarter) || null
-  const canPost = !!newContent.trim()
+  const canPost = (!!newContent.trim() || !!imageFile) && !uploading
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1221,33 +1200,9 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
         <div style={{ paddingTop: '4px', background: headerBg }}><PushPrompt session={session} /></div>
 
-        {/* FILTERS */}
-        <div style={{ padding: '0 20px 12px', background: headerBg }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <div style={{ display: 'flex', gap: '5px', overflowX: 'auto', paddingBottom: '2px', flex: 1 }}>
-              {FILTERS.map(f => {
-                const isActive = activeFilter === f.id
-                return (
-                  <div
-                    key={f.id}
-                    onClick={() => setActiveFilter(f.id)}
-                    style={{
-                      padding: '4px 9px', borderRadius: '999px', fontSize: '10px', fontWeight: 700,
-                      whiteSpace: 'nowrap', cursor: 'pointer',
-                      border: isActive ? `1.5px solid ${f.color}` : `1.5px solid ${filterInactiveBorder}`,
-                      background: isActive ? f.bg : 'transparent',
-                      color: isActive ? f.color : filterInactiveText,
-                      transition: 'border-color 0.15s, background 0.15s, color 0.15s',
-                    }}
-                  >
-                    {f.label}
-                  </div>
-                )
-              })}
-            </div>
-            {/* Campus switch pinned to the far right, outside the scrolling chips */}
-            <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
-          </div>
+        {/* CAMPUS SWITCH */}
+        <div style={{ padding: '0 20px 12px', background: headerBg, display: 'flex', justifyContent: 'flex-end' }}>
+          <CampusSwitch value={scope} onChange={setScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
         </div>
 
         {loading ? <FeedSkeleton /> : (
@@ -1261,7 +1216,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
             const name = getDisplayName(post.profiles)
             const isAuthorAdmin = !!post.profiles?.is_admin
             const dept = post.profiles?.department || ''
-            const isSchoolRelated = post.post_type === 'school'
             const isLiked = likedIds.has(post.id)
             const comments = commentsByPost[post.id] || []
             const isExpanded = expandedComments.has(post.id)
@@ -1308,11 +1262,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                         {name}
                       </span>
                       {isAuthorAdmin && <VerifiedBadge size={12} />}
-                      {isSchoolRelated && (
-                        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', marginLeft: '2px' }} title="School related">
-                          <Icon name="school" size={13} color="var(--success)" fill="none" />
-                        </div>
-                      )}
                     </div>
                     {(dept || (post.region && post.region !== myRegion)) && (
                       <div
@@ -1591,7 +1540,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                   </div>
                 )}
                 <h2 style={{ position: 'relative', margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff', flex: 1 }}>
-                  {composerStep === 'choose' ? 'New Post' : composerStep === 'photo' ? 'Add Photo' : activeStarter ? activeStarter.title : 'Write Something'}
+                  {composerStep === 'choose' ? 'New Post' : composerStep === 'photo' ? 'Add Photo' : activeStarter ? activeStarter.title : 'Announcement'}
                 </h2>
                 <div onClick={closeComposer} role="button" aria-label="Close" style={{
                   position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
@@ -1611,41 +1560,72 @@ function Feed({ session, onStartChat, onOverlayChange }) {
 
                 <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overscrollBehavior: 'contain' }}>
                   {composerStep === 'choose' && (
-                    <div style={{ padding: '20px 18px 28px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                        {[
-                          { id: 'photo', title: 'Photo', color: '#7C3AED', gradient: 'linear-gradient(135deg, #A78BFA 0%, #7C3AED 100%)', onPick: () => { setComposerStarter(null); fileInputRef.current?.click() } },
-                          { id: 'text', title: 'Text', color: '#DB2777', gradient: 'linear-gradient(135deg, #F472B6 0%, #DB2777 100%)', onPick: () => { setComposerStarter(null); setComposerStep('text') } },
-                          ...POST_STARTERS.map(st => ({ id: st.id, title: st.title, color: st.color, gradient: st.gradient, onPick: () => startFromStarter(st) })),
-                        ].map(opt => (
-                          <div
-                            key={opt.id}
-                            onClick={opt.onPick}
-                            style={{
-                              position: 'relative', overflow: 'hidden',
-                              display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '16px',
-                              padding: '16px', borderRadius: '20px', cursor: 'pointer',
-                              background: `${opt.color}14`, border: `1.5px solid ${opt.color}40`,
-                            }}
-                          >
-                            <div style={{ position: 'absolute', right: '-18px', top: '-18px', width: '70px', height: '70px', borderRadius: '50%', background: `${opt.color}1F` }} />
-                            <div style={{
-                              position: 'relative', width: '46px', height: '46px', borderRadius: '15px',
-                              background: opt.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              boxShadow: `0 6px 14px ${opt.color}55`,
-                            }}>
-                              <ComposerIcon name={opt.id} size={23} color="#fff" />
-                            </div>
-                            <div style={{ position: 'relative', fontWeight: 800, fontSize: '14.5px', color: 'var(--text-strong)' }}>{opt.title}</div>
+                    <div style={{ padding: '20px 18px 28px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
+                      <div style={{ display: 'flex', gap: '12px' }}>
+                        <div
+                          onClick={() => { setComposerStarter(null); fileInputRef.current?.click() }}
+                          style={{
+                            flex: 1, display: 'flex', flexDirection: 'column', gap: '14px', padding: '18px 16px',
+                            borderRadius: '20px', border: '1.5px solid var(--app-border-soft)',
+                            cursor: 'pointer', background: 'var(--page-bg)',
+                          }}
+                        >
+                          <div style={{ width: '48px', height: '48px', borderRadius: '15px', background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 14px rgba(124,58,237,0.35)' }}>
+                            <Icon name="camera" size={22} color="#fff" />
                           </div>
-                        ))}
+                          <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-strong)' }}>Photo</div>
+                        </div>
+
+                        <div
+                          onClick={() => { setComposerStarter(null); setImageFile(null); setImagePreview(null); setComposerStep('text') }}
+                          style={{
+                            flex: 1, display: 'flex', flexDirection: 'column', gap: '14px', padding: '18px 16px',
+                            borderRadius: '20px', border: '1.5px solid var(--app-border-soft)',
+                            cursor: 'pointer', background: 'var(--page-bg)',
+                          }}
+                        >
+                          <div style={{ width: '48px', height: '48px', borderRadius: '15px', background: 'linear-gradient(135deg, #A855F7 0%, #EC4899 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 14px rgba(236,72,153,0.35)' }}>
+                            <Icon name="comment" size={22} color="#fff" />
+                          </div>
+                          <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--text-strong)' }}>Announcement</div>
+                        </div>
                       </div>
 
                       {imageError && (
-                        <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '14px 4px 0', lineHeight: 1.5 }}>
+                        <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '-10px 4px 0', lineHeight: 1.5 }}>
                           {imageError}
                         </p>
                       )}
+
+                      <div>
+                        <div style={{ fontSize: '11.5px', fontWeight: 800, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 2px 10px' }}>
+                          Categories
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                          {POST_STARTERS.map(st => (
+                            <div
+                              key={st.id}
+                              onClick={() => startFromStarter(st)}
+                              style={{
+                                position: 'relative', overflow: 'hidden',
+                                display: 'flex', alignItems: 'center', gap: '10px',
+                                padding: '12px', borderRadius: '16px', cursor: 'pointer',
+                                background: `${st.color}14`, border: `1.5px solid ${st.color}40`,
+                              }}
+                            >
+                              <div style={{ position: 'absolute', right: '-14px', top: '-14px', width: '52px', height: '52px', borderRadius: '50%', background: `${st.color}1F` }} />
+                              <div style={{
+                                position: 'relative', width: '38px', height: '38px', borderRadius: '12px', flexShrink: 0,
+                                background: st.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                boxShadow: `0 5px 12px ${st.color}55`,
+                              }}>
+                                <ComposerIcon name={st.id} size={19} color="#fff" />
+                              </div>
+                              <div style={{ position: 'relative', fontWeight: 800, fontSize: '13px', color: 'var(--text-strong)', lineHeight: 1.25 }}>{st.title}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -1702,18 +1682,6 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                             />
                           )}
 
-                          <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
-                            {Object.entries(CATEGORY_STYLES).map(([key, value]) => (
-                              <div key={key} onClick={() => setNewCategory(key)} style={{
-                                flex: 1, textAlign: 'center', padding: '10px 8px', borderRadius: '14px', fontSize: '12.5px', fontWeight: 700,
-                                cursor: 'pointer', border: newCategory === key ? `1.5px solid ${value.color}` : '1.5px solid var(--app-border-soft)',
-                                background: newCategory === key ? value.bg : 'transparent', color: newCategory === key ? value.color : 'var(--text-muted)',
-                              }}>
-                                {value.label}
-                              </div>
-                            ))}
-                          </div>
-
                           {shareToggle}
 {expiryNote}
 
@@ -1743,7 +1711,7 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                       <textarea
                         value={newContent}
                         onChange={e => setNewContent(e.target.value)}
-                        placeholder={activeStarter ? activeStarter.placeholder : 'Share something with campus...'}
+                        placeholder={activeStarter ? activeStarter.placeholder : 'Share an announcement with campus...'}
                         rows={8}
                         autoFocus
                         style={{
@@ -1754,17 +1722,37 @@ function Feed({ session, onStartChat, onOverlayChange }) {
                         }}
                       />
 
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
-                        {Object.entries(CATEGORY_STYLES).map(([key, value]) => (
-                          <div key={key} onClick={() => setNewCategory(key)} style={{
-                            flex: 1, textAlign: 'center', padding: '10px 8px', borderRadius: '14px', fontSize: '12.5px', fontWeight: 700,
-                            cursor: 'pointer', border: newCategory === key ? `1.5px solid ${value.color}` : '1.5px solid var(--app-border-soft)',
-                            background: newCategory === key ? value.bg : 'transparent', color: newCategory === key ? value.color : 'var(--text-muted)',
-                          }}>
-                            {value.label}
+                      {/* Categories can carry a photo too (optional). */}
+                      {activeStarter && (
+                        imagePreview ? (
+                          <div style={{ position: 'relative', marginTop: '14px' }}>
+                            <img src={imagePreview} alt="preview" style={{ width: '100%', maxHeight: '220px', objectFit: 'cover', borderRadius: '14px', display: 'block' }} />
+                            <div onClick={() => { setImageFile(null); setImagePreview(null) }} role="button" aria-label="Remove photo" style={{
+                              position: 'absolute', top: '8px', right: '8px', width: '30px', height: '30px',
+                              borderRadius: '50%', background: 'rgba(0,0,0,0.65)', color: '#fff',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                            }}>
+                              <Icon name="x" size={15} />
+                            </div>
                           </div>
-                        ))}
-                      </div>
+                        ) : (
+                          <div
+                            onClick={() => fileInputRef.current?.click()}
+                            style={{
+                              marginTop: '14px', padding: '12px', borderRadius: '12px',
+                              border: '1.5px dashed var(--app-border-soft)', display: 'flex',
+                              alignItems: 'center', justifyContent: 'center', gap: '8px',
+                              color: 'var(--app-accent)', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
+                            }}
+                          >
+                            <Icon name="camera" size={16} color="var(--app-accent)" />
+                            {uploading ? 'Processing...' : 'Add a photo'}
+                          </div>
+                        )
+                      )}
+                      {activeStarter && imageError && (
+                        <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '10px 2px 0', lineHeight: 1.5 }}>{imageError}</p>
+                      )}
 
                       {shareToggle}
 {expiryNote}
