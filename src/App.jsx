@@ -776,7 +776,7 @@ function App() {
               overflow: 'hidden', touchAction: 'pan-y',
             }}
           >
-            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} />}
+            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} onOverlayChange={setListingDetailOpen} />}
             {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
             {page === 'polymart' && (
               <Polymart

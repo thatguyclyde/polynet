@@ -443,7 +443,7 @@ function RotatingTagline({ color }) {
   )
 }
 
-function Feed({ session, onStartChat }) {
+function Feed({ session, onStartChat, onOverlayChange }) {
   const { isDark } = useTheme()
   // Note: keyboard-visibility detection for hiding the bottom tab bar now
   // lives in App.jsx (where the tab bar itself is rendered), so it works
@@ -529,6 +529,12 @@ function Feed({ session, onStartChat }) {
   // Phone back button closes the top-most open layer, one at a time.
   // Declared oldest-to-newest; the hook closes the most recently opened first.
   useBackClose(composerOpen, () => setComposerOpen(false), 'feed-composer')
+  // Tell App while the full-screen composer is open, so it hides the profile
+  // and bell buttons and the tab bar instead of letting them show through.
+  useEffect(() => {
+    onOverlayChange?.(composerOpen)
+    return () => onOverlayChange?.(false)
+  }, [composerOpen])
   useBackClose(!!viewingPost, () => { setViewingPost(null); setOpenMenuId(null) }, 'feed-post-viewer')
   useBackClose(!!deletePostId, () => setDeletePostId(null), 'feed-delete-post')
   useBackClose(!!sharingPost, () => setSharingPost(null), 'feed-share')
@@ -1348,46 +1354,46 @@ function Feed({ session, onStartChat }) {
               style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 150 }}
             />
 
-            <div
+            <motion.div
+              key="composer-panel"
+              // Full screen, rising from the bottom like an iOS sheet: quick
+              // start, long soft landing; leaves a little faster.
+              initial={{ y: '100%' }}
+              animate={{ y: 0, transition: { duration: 0.46, ease: [0.32, 0.72, 0, 1] } }}
+              exit={{ y: '100%', transition: { duration: 0.32, ease: [0.4, 0, 0.6, 1] } }}
               style={{
-                position: 'fixed', inset: 0, zIndex: 160,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                padding: '40px 24px',
-                pointerEvents: 'none',
+                position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 160,
+                width: '100%', height: '100dvh',
+                background: 'var(--card-bg)',
+                display: 'flex', flexDirection: 'column', overflow: 'hidden', willChange: 'transform',
               }}
             >
-              <motion.div
-                key="composer-panel"
-                initial={{ x: '-55%', opacity: 0, scale: 0.94 }}
-                animate={{ x: 0, opacity: 1, scale: 1 }}
-                exit={{ x: '-55%', opacity: 0, scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 230, damping: 26, mass: 0.9 }}
-                style={{
-                  width: '100%',
-                  maxWidth: '360px',
-                  maxHeight: '76vh',
-                  background: 'var(--card-bg)',
-                  borderRadius: '26px',
-                  boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  overflow: 'hidden',
-                  pointerEvents: 'auto',
-                }}
-              >
-                <div style={{ padding: '20px 20px 16px', borderBottom: '1px solid var(--app-border)', display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
-                  {composerStep !== 'choose' && (
-                    <div onClick={() => setComposerStep('choose')} style={{ cursor: 'pointer', color: 'var(--text-strong)' }}>
-                      <Icon name="arrowLeft" size={20} />
-                    </div>
-                  )}
-                  <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--text-strong)', flex: 1 }}>
-                    {composerStep === 'choose' ? 'New Post' : composerStep === 'photo' ? 'Add Photo' : 'Write Something'}
-                  </h2>
-                  <div onClick={closeComposer} style={{ cursor: 'pointer', color: 'var(--text-muted)' }}>
-                    <Icon name="x" size={20} />
+              <div style={{
+                position: 'relative', flexShrink: 0, overflow: 'hidden',
+                padding: 'calc(20px + env(safe-area-inset-top, 0px)) 20px 18px',
+                background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
+                display: 'flex', alignItems: 'center', gap: '12px',
+              }}>
+                <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
+                <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
+                {composerStep !== 'choose' && (
+                  <div onClick={() => setComposerStep('choose')} role="button" aria-label="Back" style={{
+                    position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
+                    background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Icon name="arrowLeft" size={17} color="#fff" />
                   </div>
+                )}
+                <h2 style={{ position: 'relative', margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff', flex: 1 }}>
+                  {composerStep === 'choose' ? 'New Post' : composerStep === 'photo' ? 'Add Photo' : 'Write Something'}
+                </h2>
+                <div onClick={closeComposer} role="button" aria-label="Close" style={{
+                  position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
+                  background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <Icon name="x" size={17} color="#fff" />
                 </div>
+              </div>
 
                 <input
                   ref={fileInputRef}
@@ -1397,7 +1403,7 @@ function Feed({ session, onStartChat }) {
                   style={{ display: 'none' }}
                 />
 
-                <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overscrollBehavior: 'contain' }}>
                   {composerStep === 'choose' && (
                     <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <div
@@ -1532,7 +1538,7 @@ function Feed({ session, onStartChat }) {
                         value={newContent}
                         onChange={e => setNewContent(e.target.value)}
                         placeholder="Share something with campus..."
-                        rows={6}
+                        rows={8}
                         autoFocus
                         style={{
                           width: '100%', padding: '14px', borderRadius: '14px',
@@ -1572,8 +1578,7 @@ function Feed({ session, onStartChat }) {
                     </div>
                   )}
                 </div>
-              </motion.div>
-            </div>
+            </motion.div>
           </>
         )}
       </AnimatePresence>
