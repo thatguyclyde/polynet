@@ -500,7 +500,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const keyCat = `${uid}:mart:cat`
   const keyListings = (s) => `${uid}:mart:listings:${s}`
   const [init] = useState(() => {
-    const scope0 = cacheGet(keyScope)?.data || 'mine'
+    const scope0 = 'all' // always open on All campuses, like Home
     return {
       scope0,
       cat: cacheGet(keyCat)?.data || 'all',
@@ -1117,9 +1117,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
           bottom: '28px',
           transform: 'translateZ(0)', willChange: 'transform',
           width: '54px', height: '54px', borderRadius: '50%',
-          background: 'var(--app-accent)', color: '#fff',
+          background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)', color: '#fff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: 'var(--shadow-accent)',
+          boxShadow: '0 6px 20px rgba(124,58,237,0.45)',
           cursor: 'pointer', zIndex: 90,
         }}
       >
