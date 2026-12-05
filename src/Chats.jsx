@@ -1293,7 +1293,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.35}
       onDragEnd={handleThreadDragEnd}
-      style={{ height: '100dvh', maxHeight: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 120, overflow: 'hidden', background: 'var(--page-bg)', touchAction: 'pan-y', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}
     >
       {/* HEADER — fixed, stays put regardless of message-list scroll */}
       <div
@@ -1389,21 +1389,15 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       )}
 
       <div style={{
-        flex: 1, position: 'relative', overflow: 'hidden', background: 'var(--page-bg)',
-        paddingTop: `${topOffset}px`, paddingBottom: `${inputBarHeight + keyboardOffset}px`,
-        transition: 'padding-bottom 0.15s ease-out',
+        position: 'absolute', inset: 0, overflow: 'hidden', background: 'var(--page-bg)',
       }}>
         {/* Wallpaper: a soft accent wash, a faint doodle pattern (chat, star,
             cap, heart, bolt — painted in the accent colour through a mask so
             it follows light/dark theme), and the PolyNet mark. */}
         <div aria-hidden style={{
-          position: 'absolute', inset: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`,
-          pointerEvents: 'none', overflow: 'hidden',
+          position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden',
+          backgroundImage: DOODLE, backgroundSize: '160px 160px', backgroundPosition: 'center top',
         }}>
-          <div style={{
-            position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.05,
-            WebkitMaskImage: DOODLE, maskImage: DOODLE, WebkitMaskSize: '160px 160px', maskSize: '160px 160px',
-          }} />
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <span style={{ fontFamily: "'Baloo 2', sans-serif", fontWeight: 800, fontSize: '52px', color: 'var(--app-accent)', opacity: 0.06, whiteSpace: 'nowrap' }}>
               PolyNet
@@ -1414,7 +1408,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         <div
           ref={listRef}
           onScroll={handleListScroll}
-          style={{ position: 'relative', height: '100%', padding: '14px 16px 26px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', overflowAnchor: 'none' }}
+          style={{ position: 'absolute', left: 0, right: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`, padding: '14px 16px 18px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}
         >
           {loading ? (
             <MessagesSkeleton />
@@ -1555,7 +1549,6 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
           padding: '12px 16px', background: 'var(--card-bg)', borderTop: '1px solid var(--app-border)',
           display: 'flex', gap: '8px',
           position: 'fixed', bottom: `${keyboardOffset}px`, left: 0, right: 0, zIndex: 130,
-          transition: 'bottom 0.15s ease-out',
         }}
       >
         <input
