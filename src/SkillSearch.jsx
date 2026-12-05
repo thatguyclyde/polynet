@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import { useBackClose } from './UseBackClose'
@@ -246,6 +246,22 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const scrollRef = useRef(null)
+
+  // One-time tip the first time this person opens Skills.
+  const tipKey = `polynet_skills_tip_seen:${session.user.id}`
+  const [showTip, setShowTip] = useState(false)
+  useEffect(() => {
+    let seen = false
+    try { seen = localStorage.getItem(tipKey) === '1' } catch (e) { /* ignore */ }
+    if (seen) return
+    const t = setTimeout(() => setShowTip(true), 600)
+    return () => clearTimeout(t)
+  }, [tipKey])
+  function dismissTip() {
+    setShowTip(false)
+    try { localStorage.setItem(tipKey, '1') } catch (e) { /* ignore */ }
+  }
+  useBackClose(showTip, dismissTip, 'skills-tip')
 
   // Back from a skill's results (or a typed search) returns to the skills grid.
   useBackClose(query.trim().length > 0, () => setQuery(''), 'skill-results')
@@ -780,6 +796,58 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
           />
         </div>
       )}
+
+      <AnimatePresence>
+        {showTip && (
+          <motion.div
+            key="skills-tip"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            onClick={dismissTip}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.55)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', touchAction: 'none',
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.97 }}
+              transition={{ duration: 0.34, ease: [0.32, 0.72, 0, 1] }}
+              onClick={e => e.stopPropagation()}
+              role="dialog" aria-label="Add your skills"
+              style={{
+                width: '100%', maxWidth: '340px', background: 'var(--card-bg)', borderRadius: '24px',
+                border: '1px solid var(--app-border)', padding: '26px 22px 20px', textAlign: 'center',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.35)',
+              }}
+            >
+              <div style={{
+                width: '56px', height: '56px', borderRadius: '50%', margin: '0 auto 14px',
+                background: 'linear-gradient(135deg, #7C3AED, #A855F7)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </div>
+              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Add your own skills</h2>
+              <p style={{ margin: '8px 0 0', fontSize: '13.5px', lineHeight: 1.55, color: 'var(--text-muted)' }}>
+                Got something people would pay for or ask help with? Add it to your profile and other students can find and message you.
+              </p>
+              <div
+                role="button" tabIndex={0} onClick={dismissTip}
+                onKeyDown={e => { if (e.key === 'Enter') dismissTip() }}
+                style={{
+                  marginTop: '18px', padding: '12px', borderRadius: '14px', cursor: 'pointer',
+                  background: 'linear-gradient(135deg, #7C3AED, #A855F7)', color: '#fff', fontSize: '14px', fontWeight: 700,
+                }}
+              >
+                Got it
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap');
