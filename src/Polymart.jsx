@@ -163,7 +163,7 @@ const shimmerBg = { ...feedShimmer }
 
 // Mimics one listing card (image + price + title lines) — used both for
 // the main grid's initial load and My Listings' sheet.
-function ListingCardSkeleton({ height = 120 }) {
+function ListingCardSkeleton({ height = 170 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
@@ -180,7 +180,7 @@ function ListingCardSkeleton({ height = 120 }) {
 // time; only this section swaps out while listings are loading.
 function ListingsGridSkeleton() {
   return (
-    <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
+    <div style={{ padding: '10px 12px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px' }}>
       <SkeletonShimmerStyle />
       {[0, 1, 2, 3, 4, 5].map(i => <ListingCardSkeleton key={i} />)}
     </div>
@@ -1592,8 +1592,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             )}
 
             <div style={{
-              padding: '16px 20px', display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px',
+              padding: '10px 12px 16px', display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px',
             }}>
               {filtered.map(l => {
                 const thumb = getListingImages(l)[0]
@@ -1618,7 +1618,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   >
                     {/* Shared layoutId with the detail page's hero image — this
                         drives the zoom-in transition on tap. */}
-                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', overflow: 'hidden' }}>
+                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '1 / 1', overflow: 'hidden' }}>
                       {thumb ? (
                         <img
                           src={thumb}
@@ -1645,17 +1645,17 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '10px' }}>
-                      <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--app-accent)' }}>
+                    <div style={{ padding: '8px 10px 9px' }}>
+                      <div style={{ fontSize: '14.5px', fontWeight: 800, color: 'var(--app-accent)' }}>
                         ${Number(l.price).toFixed(2)}
                       </div>
                       <div style={{
-                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '2px',
+                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '1px',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {l.title}
                       </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
                         {timeAgo(l.created_at)}
                       </div>
                     </div>
