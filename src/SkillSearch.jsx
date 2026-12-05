@@ -16,7 +16,7 @@ const MAX_CHIPS = 3
 // skill's icon key, so skills people type themselves are filed automatically.
 const CATEGORIES = ['All', 'Beauty', 'Tech', 'Creative', 'Food', 'Trades', 'Study', 'Services']
 const CATEGORY_BY_ICON = {
-  Beauty:   ['nails', 'hair', 'comb', 'scissors', 'sparkle', 'eye', 'needle', 'shirt'],
+  Beauty:   ['hand', 'nails', 'hair', 'comb', 'scissors', 'sparkle', 'eye', 'needle', 'shirt'],
   Tech:     ['phone', 'laptop', 'code', 'python', 'cpp', 'terminal', 'webpage', 'react', 'braces', 'database', 'chart'],
   Creative: ['palette', 'camera', 'film', 'music', 'party', 'share', 'pencil', 'brush', 'mic'],
   Food:     ['chef', 'cake'],
@@ -46,36 +46,26 @@ const TILE_GRADIENTS = [
 // `icon` is a key into SKILL_ICONS below; `alias` words help match what
 // people type when they add their own skill (e.g. "plaiting" -> Braiding).
 const POPULAR_SKILLS = [
-  { name: 'Nail Tech',           icon: 'nails',    alias: ['nail', 'nails', 'manicure', 'pedicure', 'acrylic'] },
-  { name: 'Braiding',            icon: 'hair',     alias: ['braid', 'plait', 'cornrow', 'weave', 'locs', 'dreadlock'] },
-  { name: 'Hair Styling',        icon: 'comb',     alias: ['hair', 'hairdress', 'salon', 'stylist', 'relax'] },
-  { name: 'Barbering',           icon: 'scissors', alias: ['barber', 'haircut', 'fade', 'shave'] },
-  { name: 'Makeup Artist',       icon: 'sparkle',  alias: ['makeup', 'make-up', 'mua', 'beauty'] },
-  { name: 'Lashes & Brows',      icon: 'eye',      alias: ['lash', 'brow', 'eyelash'] },
-  { name: 'Phone Repair',        icon: 'phone',    alias: ['phone', 'screen', 'smartphone', 'cellphone'] },
-  { name: 'Laptop Repair',       icon: 'laptop',   alias: ['laptop', 'computer repair', 'pc repair'] },
-  { name: 'Graphic Design',      icon: 'palette',  alias: ['graphic', 'logo', 'poster', 'canva', 'photoshop'] },
-  { name: 'Photography',         icon: 'camera',   alias: ['photo', 'photographer', 'photoshoot'] },
-  { name: 'Video Editing',       icon: 'film',     alias: ['video', 'editing', 'reels', 'premiere'] },
-  { name: 'Web Development',     icon: 'code',     alias: ['web', 'website', 'coding', 'developer', 'programming', 'app dev'] },
-  { name: 'Tutoring',            icon: 'book',     alias: ['tutor', 'lessons', 'teaching', 'maths', 'math', 'science'] },
-  { name: 'Assignment Typing',   icon: 'doc',      alias: ['typing', 'assignment', 'cv', 'resume', 'proofread', 'typist'] },
-  { name: 'Catering',            icon: 'chef',     alias: ['cater', 'cook', 'chef', 'meals'] },
-  { name: 'Baking',              icon: 'cake',     alias: ['bake', 'baker', 'cake', 'cupcake', 'pastry', 'scones'] },
-  { name: 'Tailoring',           icon: 'needle',   alias: ['tailor', 'sewing', 'seamstress', 'alterations', 'fashion'] },
-  { name: 'Thrift & Reselling',  icon: 'shirt',    alias: ['thrift', 'resell', 'reseller', 'clothes', 'sneakers'] },
-  { name: 'Welding',             icon: 'flame',    alias: ['weld', 'welder', 'fabrication', 'metalwork'] },
-  { name: 'Electrical Work',     icon: 'bolt',     alias: ['electric', 'electrician', 'wiring', 'solar'] },
-  { name: 'Plumbing',            icon: 'wrench',   alias: ['plumb', 'plumber', 'pipes', 'geyser'] },
-  { name: 'Carpentry',           icon: 'hammer',   alias: ['carpent', 'woodwork', 'furniture', 'joinery'] },
-  { name: 'Car Wash & Detailing',icon: 'car',      alias: ['car wash', 'carwash', 'detailing', 'valet'] },
-  { name: 'Mechanic',            icon: 'gear',     alias: ['mechanic', 'auto', 'motor', 'panel beat'] },
-  { name: 'DJ & Music',          icon: 'music',    alias: ['dj', 'music', 'producer', 'beats', 'mc', 'sound'] },
-  { name: 'Event Planning',      icon: 'party',    alias: ['event', 'decor', 'planner', 'mc', 'wedding'] },
-  { name: 'Social Media',        icon: 'share',    alias: ['social', 'instagram', 'tiktok', 'content', 'marketing'] },
-  { name: 'Writing',             icon: 'pen',      alias: ['writer', 'copywriting', 'essay', 'blog', 'poetry'] },
-  { name: 'Fitness Coaching',    icon: 'dumbbell', alias: ['fitness', 'gym', 'trainer', 'workout', 'coach'] },
-  { name: 'Delivery & Errands',  icon: 'bike',     alias: ['delivery', 'errand', 'courier', 'runner'] },
+  { name: 'Massaging',                icon: 'hand',     alias: ['massage', 'masseuse', 'masseur', 'spa', 'body rub'] },
+  { name: 'Baking & Food Sales',      icon: 'cake',     alias: ['bake', 'baker', 'baking', 'cake', 'cupcake', 'pastry', 'scones', 'catering', 'cater', 'cook', 'chef', 'meals', 'food'] },
+  { name: 'Braiding & Hair Styling',  icon: 'hair',     alias: ['braid', 'plait', 'cornrow', 'weave', 'locs', 'dreadlock', 'hair', 'hairdress', 'salon', 'stylist', 'relax', 'barber', 'haircut', 'fade', 'shave'] },
+  { name: 'Makeup',                   icon: 'sparkle',  alias: ['makeup', 'make-up', 'mua', 'beauty', 'lash', 'brow', 'eyelash'] },
+  { name: 'Nails',                    icon: 'nails',    alias: ['nail', 'manicure', 'pedicure', 'acrylic'] },
+  { name: 'Graphic Design',           icon: 'palette',  alias: ['graphic', 'logo', 'poster', 'flyer', 'branding', 'canva', 'photoshop'] },
+  { name: 'Video Editing',            icon: 'film',     alias: ['video', 'editing', 'reels', 'premiere', 'capcut'] },
+  { name: 'Photography',              icon: 'camera',   alias: ['photo', 'photographer', 'photoshoot'] },
+  { name: 'Social Media Management', icon: 'share',    alias: ['social', 'instagram', 'tiktok', 'content', 'marketing', 'community manag'] },
+  { name: 'Website Development',      icon: 'code',     alias: ['web', 'website', 'coding', 'developer', 'programming', 'app dev'] },
+  { name: 'Phone Repair',             icon: 'phone',    alias: ['phone', 'screen repair', 'smartphone', 'cellphone'] },
+  { name: 'Laptop Repair & Setup',    icon: 'laptop',   alias: ['laptop', 'computer', 'pc repair', 'windows install', 'software install'] },
+  { name: 'Tailoring & Alterations',  icon: 'needle',   alias: ['tailor', 'sewing', 'sew', 'seamstress', 'alterations', 'fashion'] },
+  { name: 'Thrifting & Reselling',    icon: 'shirt',    alias: ['thrift', 'resell', 'reseller', 'clothes', 'sneakers'] },
+  { name: 'CV & Application Writing', icon: 'pen',      alias: ['cv', 'resume', 'application', 'cover letter', 'writing', 'writer', 'essay', 'copywriting'] },
+  { name: 'Deliveries',               icon: 'bike',     alias: ['delivery', 'deliveries', 'errand', 'courier', 'runner'] },
+  { name: 'Typing, Printing & Binding', icon: 'doc',    alias: ['typing', 'typist', 'assignment', 'print', 'printing', 'binding', 'bind', 'lamination', 'photocopy', 'proofread'] },
+  { name: 'Car Wash & Detailing',     icon: 'car',      alias: ['car wash', 'carwash', 'detailing', 'valet'] },
+  { name: 'DJ & MC Services',         icon: 'music',    alias: ['dj', 'mc', 'music', 'producer', 'beats', 'sound', 'host'] },
+  { name: 'Event Decor',              icon: 'party',    alias: ['event', 'decor', 'decoration', 'planner', 'wedding', 'balloon'] },
 ]
 
 // Tiny inline line-icons (24x24 grid, stroke only) so this screen has no
@@ -124,6 +114,7 @@ const SKILL_ICONS = {
   chart:    <><path d="M3 3v18h18" /><path d="M7 16v-4M12 16V8M17 16v-7" /></>,
   globe:    <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z" /></>,
   mic:      <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
+  hand:     <><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11" /><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-2.5 0-4-1.2-5.5-3.5L3 13.5a1.5 1.5 0 0 1 2.5-1.5L8 14.5" /></>,
   star:     <><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></>,
 }
 
@@ -316,7 +307,8 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   // Browse grid: the popular catalog plus anything people have really
   // listed. Real skills are matched to a catalog entry by name or alias, so
   // "plaiting" counts toward Braiding instead of making a duplicate tile.
-  // Ordered by how many people offer each skill, then catalog order.
+  // Your catalog skills always come first, in the exact order listed above;
+  // skills people typed themselves follow, most popular first.
   const browseSkills = useMemo(() => {
     const tiles = POPULAR_SKILLS.map((p, i) => ({
       name: p.name, icon: p.icon, order: i, users: new Set(),
@@ -335,7 +327,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     })
     return [...tiles, ...extras.values()]
       .map(t => ({ name: t.name, icon: t.icon, order: t.order, count: t.users.size }))
-      .sort((a, b) => b.count - a.count || a.order - b.order || a.name.localeCompare(b.name))
+      .sort((a, b) => a.order - b.order || b.count - a.count || a.name.localeCompare(b.name))
   }, [others])
 
   const trimmed = query.trim()
@@ -550,33 +542,56 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                 {visibleSkills.map(sk => (
                   <motion.div
                     key={sk.name}
-                    whileTap={{ scale: 0.97 }}
+                    whileTap={{ scale: 0.96, y: 1 }}
                     role="button"
                     tabIndex={0}
                     onClick={() => openSkill(sk.name)}
                     onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
                     style={{
-                      background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden',
-                      border: '1px solid var(--app-border)', cursor: 'pointer', boxShadow: 'var(--shadow-card)',
+                      background: 'var(--card-bg)', borderRadius: '20px', overflow: 'hidden',
+                      border: '1px solid var(--app-border)', cursor: 'pointer',
+                      boxShadow: '0 6px 18px rgba(124,58,237,0.10), 0 1px 3px rgba(0,0,0,0.05)',
+                      display: 'flex', flexDirection: 'column',
                     }}
                   >
                     <div style={{
-                      position: 'relative', height: '70px', overflow: 'hidden', background: gradientFor(sk.name),
+                      position: 'relative', height: '88px', overflow: 'hidden', background: gradientFor(sk.name),
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}>
-                      <div style={{ position: 'absolute', right: '-14px', bottom: '-22px', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)' }} />
-                      <div style={{ position: 'absolute', left: '-10px', top: '-16px', width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.10)' }} />
-                      <SkillGlyph icon={sk.icon} />
-                    </div>
-                    <div style={{ padding: '9px 10px 10px' }}>
+                      <div style={{ position: 'absolute', right: '-18px', bottom: '-28px', width: '84px', height: '84px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)' }} />
+                      <div style={{ position: 'absolute', left: '-14px', top: '-20px', width: '48px', height: '48px', borderRadius: '50%', background: 'rgba(255,255,255,0.11)' }} />
+                      {/* Soft glow + glass disc behind the icon */}
                       <div style={{
-                        fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)',
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        position: 'relative', width: '54px', height: '54px', borderRadius: '50%',
+                        background: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.35)',
+                        boxShadow: '0 0 22px rgba(255,255,255,0.35)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        <SkillGlyph icon={sk.icon} size={30} />
+                      </div>
+                      {sk.count > 0 && (
+                        <div style={{
+                          position: 'absolute', top: '8px', right: '8px', display: 'flex', alignItems: 'center', gap: '4px',
+                          padding: '3px 8px', borderRadius: '999px', background: 'rgba(0,0,0,0.28)',
+                          color: '#fff', fontSize: '10.5px', fontWeight: 800, backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
+                        }}>
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+                          </svg>
+                          {sk.count}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ padding: '10px 12px 12px', flex: 1 }}>
+                      {/* Up to two lines, so longer names are never cut off */}
+                      <div style={{
+                        fontSize: '13px', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1.25,
+                        minHeight: '32px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                       }}>
                         {sk.name}
                       </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        {sk.count === 0 ? 'Be the first' : `${sk.count} ${sk.count === 1 ? 'person' : 'people'}`}
+                      <div style={{ fontSize: '10.5px', fontWeight: 600, marginTop: '5px', color: sk.count === 0 ? 'var(--app-accent)' : 'var(--text-muted)' }}>
+                        {sk.count === 0 ? 'Be the first' : categoryFor(sk.icon) === 'Other' ? 'Offered by students' : `${categoryFor(sk.icon)} · ${sk.count === 1 ? '1 person' : `${sk.count} people`}`}
                       </div>
                     </div>
                   </motion.div>
