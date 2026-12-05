@@ -448,42 +448,42 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
         </p>
       </div>
 
-      <div ref={scrollRef} className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
-        <div style={{ padding: '12px 20px 6px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-            <div style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
-              <Icon name="search" size={15} color="var(--text-muted)" />
+      <div style={{ padding: '10px 20px 8px', background: areaBg, flexShrink: 0, position: 'relative', zIndex: 110 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+          <div style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}>
+            <Icon name="search" size={15} color="var(--text-muted)" />
+          </div>
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
+            aria-label="Search skills"
+            autoComplete="off"
+            enterKeyHint="search"
+            placeholder="What are you looking for?"
+            style={{
+              width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
+              border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
+              fontSize: '13.5px', outline: 'none', boxSizing: 'border-box', color: 'var(--text-strong)',
+            }}
+          />
+          {query && (
+            <div
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', cursor: 'pointer', display: 'flex', padding: '5px' }}
+            >
+              <Icon name="x" size={16} color="var(--text-muted)" />
             </div>
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
-              aria-label="Search skills"
-              autoComplete="off"
-              enterKeyHint="search"
-              placeholder="What are you looking for?"
-              style={{
-                width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
-                border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
-                fontSize: '13.5px', outline: 'none', boxSizing: 'border-box', color: 'var(--text-strong)',
-              }}
-            />
-            {query && (
-              <div
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', cursor: 'pointer', display: 'flex', padding: '5px' }}
-              >
-                <Icon name="x" size={16} color="var(--text-muted)" />
-              </div>
-            )}
-          </div>
-          {/* Compact campus switch beside the search bar */}
-          <CampusSwitch value={campusScope} onChange={setCampusScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
-          </div>
+          )}
         </div>
+        {/* Compact campus switch beside the search bar */}
+        <CampusSwitch value={campusScope} onChange={setCampusScope} myLabel={myRegion || 'My campus'} isDark={isDark} />
+        </div>
+      </div>
 
+      <div ref={scrollRef} className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
         {loading ? (
           <div style={{ padding: '14px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
             {[0, 1, 2, 3, 4, 5].map(i => (
