@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
@@ -27,6 +27,37 @@ const CHAT_REPORT_REASONS = [
   'Spam or scam',
   'Something else',
 ]
+
+// In-memory caches so reopening a chat / the inbox paints instantly from
+// what we already have, then refreshes quietly. Scoped to one user and
+// wiped if a different account signs in.
+const chatCache = { owner: null, inbox: null, threads: new Map() }
+function cacheFor(userId) {
+  if (chatCache.owner !== userId) {
+    chatCache.owner = userId
+    chatCache.inbox = null
+    chatCache.threads = new Map()
+  }
+  return chatCache
+}
+
+const DOODLE = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\' viewBox=\'0 0 160 160\' fill=\'none\' stroke=\'black\' stroke-width=\'2.2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Cpath d=\'M18 22h26a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H32l-8 7v-7h-6a5 5 0 0 1-5-5V27a5 5 0 0 1 5-5z\'/%3E%3Cpath d=\'M112 28l4.2 8.6 9.5 1.4-6.9 6.7 1.6 9.4-8.4-4.4-8.4 4.4 1.6-9.4-6.9-6.7 9.5-1.4z\'/%3E%3Cpath d=\'M30 104l-14-7 14-7 14 7zM22 100v9c0 3 16 3 16 0v-9\'/%3E%3Cpath d=\'M126 100c-6-8-17-2-11 6l11 11 11-11c6-8-5-14-11-6z\'/%3E%3Cpath d=\'M84 70l-9 14h8l-3 12 10-15h-8z\'/%3E%3Cpath d=\'M80 134l14 14M94 134l-14 14\'/%3E%3Ccircle cx=\'140\' cy=\'150\' r=\'3\'/%3E%3Ccircle cx=\'52\' cy=\'72\' r=\'3\'/%3E%3C/svg%3E")'
+
+function dayLabel(dateStr) {
+  const d = new Date(dateStr)
+  const today = new Date()
+  const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diffDays = Math.round((startOf(today) - startOf(d)) / 86400000)
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Yesterday'
+  if (diffDays > 1 && diffDays < 7) return d.toLocaleDateString([], { weekday: 'long' })
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+}
+
+function sameDay(a, b) {
+  const x = new Date(a), y = new Date(b)
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate()
+}
 
 function timeAgo(dateStr) {
   if (!dateStr) return ''
@@ -512,8 +543,8 @@ function ChatActionSheet({ onClose, onDelete, onReport, onBlock, showBlock }) {
 }
 
 function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
-  const [conversations, setConversations] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [conversations, setConversations] = useState(() => cacheFor(session.user.id).inbox || [])
+  const [loading, setLoading] = useState(() => !cacheFor(session.user.id).inbox)
   const [actionSheetFor, setActionSheetFor] = useState(null)
   const [confirmDeleteChat, setConfirmDeleteChat] = useState(null)
   const [confirmBlockChat, setConfirmBlockChat] = useState(null)
@@ -551,7 +582,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
 
-  const hasLoadedRef = useRef(false)
+  const hasLoadedRef = useRef(!!cacheFor(session.user.id).inbox)
   useEffect(() => {
     // Only the very first load shows the skeleton. Coming back from a chat
     // refreshes quietly, so the list keeps its height and scroll position.
@@ -573,7 +604,10 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       .or(`buyer_id.eq.${session.user.id},seller_id.eq.${session.user.id}`)
       .order('last_message_at', { ascending: false })
     if (error) console.error('Error fetching conversations:', error.message)
-    setConversations(data || [])
+    if (!error) {
+      cacheFor(session.user.id).inbox = data || []
+      setConversations(data || [])
+    }
     hasLoadedRef.current = true
     if (showLoading) setLoading(false)
   }
@@ -860,8 +894,8 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
 }
 
 function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
-  const [messages, setMessages] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [messages, setMessages] = useState(() => cacheFor(session.user.id).threads.get(conversation.id) || [])
+  const [loading, setLoading] = useState(() => !cacheFor(session.user.id).threads.has(conversation.id))
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState(conversation.status)
@@ -887,7 +921,13 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   // conversation object the way one opened from the Inbox row does, so this
   // stays the single source of truth regardless of entry point.
   const [otherIsAdmin, setOtherIsAdmin] = useState(!!conversation.otherIsAdmin)
-  const bottomRef = useRef(null)
+  const listRef = useRef(null)
+  const stickRef = useRef(true)          // true while the reader is at/near the bottom
+  const initialScrolledRef = useRef(false)
+  const lastIdRef = useRef(null)
+  const prevLenRef = useRef(0)
+  const [showJump, setShowJump] = useState(false)
+  const [unseen, setUnseen] = useState(0)
   const inputRef = useRef(null)
 
   // Message long-press-to-delete — same stationary-finger requirement as
@@ -965,7 +1005,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   }, [])
 
   useEffect(() => {
-    fetchMessages(true)
+    fetchMessages(!cacheFor(session.user.id).threads.has(conversation.id))
     markAsRead()
     const interval = setInterval(() => fetchMessages(false), 4000)
     return () => clearInterval(interval)
@@ -987,10 +1027,52 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     return () => { cancelled = true }
   }, [conversation.otherUserId])
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-    if (messages.length > 0) markAsRead()
-  }, [messages.length])
+  function scrollToBottom(smooth) {
+    const el = listRef.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }
+
+  function handleListScroll() {
+    const el = listRef.current
+    if (!el) return
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    stickRef.current = dist < 80
+    setShowJump(dist > 240)
+    if (dist < 80) setUnseen(0)
+  }
+
+  // Runs before paint: the first time messages are ready the list is placed
+  // at the bottom instantly (no scroll animation). After that, new messages
+  // glide down only if you sent them or were already at the bottom;
+  // otherwise they add to the jump button's counter.
+  useLayoutEffect(() => {
+    if (loading) return
+    const last = messages[messages.length - 1]
+    if (!initialScrolledRef.current) {
+      initialScrolledRef.current = true
+      lastIdRef.current = last?.id
+      prevLenRef.current = messages.length
+      scrollToBottom(false)
+      requestAnimationFrame(() => scrollToBottom(false))
+      if (messages.length > 0) markAsRead()
+      return
+    }
+    if (last && last.id !== lastIdRef.current) {
+      const mine = last.sender_id === session.user.id
+      const grew = messages.length > prevLenRef.current
+      lastIdRef.current = last.id
+      if (mine || stickRef.current) scrollToBottom(true)
+      else if (grew) setUnseen(n => n + 1)
+      if (!mine) markAsRead()
+    }
+    prevLenRef.current = messages.length
+  }, [messages, loading])
+
+  // Keep the latest message in view when the keyboard or input bar resizes.
+  useLayoutEffect(() => {
+    if (stickRef.current) scrollToBottom(false)
+  }, [keyboardOffset, inputBarHeight, topOffset])
 
   async function markAsRead() {
     const isBuyer = conversation.buyerId === session.user.id
@@ -1006,8 +1088,20 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       .select('id, sender_id, content, created_at, ref_listing_id, ref_listing_title, ref_listing_image')
       .eq('conversation_id', conversation.id)
       .order('created_at', { ascending: true })
-    if (error) console.error('Error fetching messages:', error.message)
-    setMessages(data || [])
+    if (error) {
+      console.error('Error fetching messages:', error.message)
+    } else {
+      const next = data || []
+      cacheFor(session.user.id).threads.set(conversation.id, next)
+      // Only touch state if something actually changed, so the 4s poll
+      // doesn't re-render (or disturb scrolling) when nothing is new.
+      setMessages(prev => {
+        const same = prev.length === next.length &&
+          prev[prev.length - 1]?.id === next[next.length - 1]?.id &&
+          prev.every((m, i) => m.id === next[i].id)
+        return same ? prev : next
+      })
+    }
     if (showLoading) setLoading(false)
   }
 
@@ -1032,70 +1126,55 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   }
 
   async function sendMessage() {
-    console.log('[chat] sendMessage called, text=', JSON.stringify(text))
-    try {
-      console.log('[chat] current session user id=', session?.user?.id)
-      const _s = await supabase.auth.getSession()
-      console.log('[chat] supabase.auth.getSession()=', _s)
-    } catch (e) {
-      console.warn('[chat] could not read supabase session', e)
-    }
-    if (!text.trim()) return
-    if (sending) return
+    if (!text.trim() || sending) return
     setSending(true)
     const content = text.trim()
-    console.log('[chat] preparing to send, content=', content)
-    let insertErr = null
-    try {
-      const res = await supabase.from('chat_messages').insert({
-        conversation_id: conversation.id,
-        sender_id: session.user.id,
-        content,
+    const tempId = `tmp-${Date.now()}`
+    // Show the bubble immediately; the next fetch swaps in the real row.
+    setMessages(prev => [...prev, { id: tempId, sender_id: session.user.id, content, created_at: new Date().toISOString() }])
+    setText('')
+
+    const { error } = await supabase.from('chat_messages').insert({
+      conversation_id: conversation.id,
+      sender_id: session.user.id,
+      content,
+    })
+
+    if (error) {
+      console.error('Error sending message:', error.message)
+      setMessages(prev => prev.filter(m => m.id !== tempId))
+      setText(content) // keep the text so they can retry
+      setSending(false)
+      return
+    }
+
+    const recipientId = conversation.buyerId === session.user.id ? conversation.sellerId : conversation.buyerId
+    if (recipientId && recipientId !== session.user.id) {
+      const preview = content.length > 90 ? content.slice(0, 90).trimEnd() + '…' : content
+      const { error: notifyError } = await createNotification({
+        user_id: recipientId,
+        type: 'message',
+        content: preview,
+        source_user_id: session.user.id,
+        source_type: 'chat_message',
+        metadata: { conversation_id: conversation.id, preview: content },
       })
-      insertErr = res?.error || null
-      console.log('[chat] insert result', res)
-    } catch (e) {
-      insertErr = e
-      console.error('[chat] insert threw', e)
+      if (notifyError) console.error('Error creating message notification:', notifyError.message)
     }
 
-    const { error } = { error: insertErr }
-    if (!error) {
-      const recipientId = conversation.buyerId === session.user.id ? conversation.sellerId : conversation.buyerId
-      if (recipientId && recipientId !== session.user.id) {
-        const { error: notifyError } = await createNotification({
-          user_id: recipientId,
-          type: 'message',
-          content: 'You have a new message',
-          source_user_id: session.user.id,
-          source_type: 'chat_message',
-          metadata: { conversation_id: conversation.id, preview: content },
-        })
-        if (notifyError) console.error('Error creating message notification:', notifyError.message)
-      }
-
-      // Only clear the input and dismiss keyboard after a successful insert
-      setText('')
-      try { inputRef.current?.blur() } catch (e) { /* ignore */ }
-
-      if (isPendingForMe) {
-        await supabase.from('conversations').update({ status: 'accepted' }).eq('id', conversation.id)
-        setStatus('accepted')
-      }
-      const isBuyer = conversation.buyerId === session.user.id
-      const myReadColumn = isBuyer ? 'buyer_last_read_at' : 'seller_last_read_at'
-      await supabase.from('conversations').update({
-        last_message: content,
-        last_message_at: new Date().toISOString(),
-        last_sender_id: session.user.id,
-        [myReadColumn]: new Date().toISOString(),
-      }).eq('id', conversation.id)
-      fetchMessages(false)
-    } else {
-      console.error('Error sending message:', error && error.message ? error.message : error)
-      // keep the user's text so they can retry
-      setText(content)
+    if (isPendingForMe) {
+      await supabase.from('conversations').update({ status: 'accepted' }).eq('id', conversation.id)
+      setStatus('accepted')
     }
+    const isBuyer = conversation.buyerId === session.user.id
+    const myReadColumn = isBuyer ? 'buyer_last_read_at' : 'seller_last_read_at'
+    await supabase.from('conversations').update({
+      last_message: content,
+      last_message_at: new Date().toISOString(),
+      last_sender_id: session.user.id,
+      [myReadColumn]: new Date().toISOString(),
+    }).eq('id', conversation.id)
+    await fetchMessages(false)
     setSending(false)
   }
 
@@ -1220,43 +1299,46 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       <div
         ref={headerRef}
         style={{
-          padding: '16px 20px', background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)',
-          display: 'flex', alignItems: 'center', gap: '12px',
+          padding: '10px 14px 10px 8px', background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)',
+          display: 'flex', alignItems: 'center', gap: '6px',
           position: 'fixed', top: 0, left: 0, right: 0, zIndex: 130,
+          boxShadow: '0 1px 12px rgba(0,0,0,0.04)',
         }}
       >
-        <div onClick={onBack} style={{ cursor: 'pointer', color: 'var(--text-strong)', display: 'flex' }}>
+        <button
+          onClick={onBack}
+          aria-label="Back"
+          style={{ width: '40px', height: '40px', borderRadius: '50%', border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+        >
           <Icon name="arrowLeft" size={20} />
-        </div>
-        <InitialsAvatar
-          name={conversation.otherName}
-          url={conversation.otherAvatar}
-          size={36}
-          onClick={!isSelfChat ? openOtherProfile : undefined}
-        />
-        {/* Tapping the name area (the "top bar") opens the same read-only
-            profile card as the avatar — just a bigger, more discoverable
-            hit target. */}
+        </button>
         <div
           onClick={!isSelfChat ? openOtherProfile : undefined}
           style={{
-            textAlign: 'left', flex: 1, minWidth: 0,
-            cursor: !isSelfChat ? 'pointer' : 'default',
-            display: 'flex', alignItems: 'center', gap: '5px',
+            display: 'flex', alignItems: 'center', gap: '11px', flex: 1, minWidth: 0,
+            cursor: !isSelfChat ? 'pointer' : 'default', textAlign: 'left',
           }}
         >
-          <div style={{
-            fontWeight: 700, fontSize: '14px', color: 'var(--text-strong)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>
-            {conversation.otherName}
+          <InitialsAvatar name={conversation.otherName} url={conversation.otherAvatar} size={42} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {conversation.otherName}
+              </span>
+              {otherIsAdmin && <VerifiedBadge size={13} />}
+            </div>
+            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {isSelfChat ? 'Notes to self' : otherIsAdmin ? 'PolyNet team' : 'Tap to view profile'}
+            </div>
           </div>
-          {otherIsAdmin && <VerifiedBadge size={13} />}
         </div>
-
-        <div onClick={() => setShowActionSheet(true)} style={{ cursor: 'pointer', color: 'var(--text-strong)', padding: '4px' }}>
+        <button
+          onClick={() => setShowActionSheet(true)}
+          aria-label="Chat options"
+          style={{ width: '40px', height: '40px', borderRadius: '50%', border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+        >
           <Icon name="ellipsis-vertical" size={20} />
-        </div>
+        </button>
       </div>
 
       {/* PENDING-REQUEST BANNER — also fixed, sits directly under the
@@ -1307,35 +1389,65 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       )}
 
       <div style={{
-        flex: 1, position: 'relative', overflow: 'hidden', background: 'rgba(124,58,237,0.035)',
+        flex: 1, position: 'relative', overflow: 'hidden', background: 'var(--page-bg)',
         paddingTop: `${topOffset}px`, paddingBottom: `${inputBarHeight + keyboardOffset}px`,
         transition: 'padding-bottom 0.15s ease-out',
       }}>
-        <div style={{
-          position: 'absolute', inset: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        {/* Wallpaper: a soft accent wash, a faint doodle pattern (chat, star,
+            cap, heart, bolt — painted in the accent colour through a mask so
+            it follows light/dark theme), and the PolyNet mark. */}
+        <div aria-hidden style={{
+          position: 'absolute', inset: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`,
           pointerEvents: 'none', overflow: 'hidden',
+          background: 'linear-gradient(180deg, var(--app-accent-soft) 0%, transparent 38%, transparent 70%, var(--app-accent-soft) 100%)',
         }}>
-          <span style={{
-            fontFamily: "'Baloo 2', sans-serif", fontWeight: 800, fontSize: '52px',
-            color: 'var(--app-accent)', opacity: 0.05, whiteSpace: 'nowrap',
-          }}>
-            PolyNet
-          </span>
+          <div style={{
+            position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.07,
+            WebkitMaskImage: DOODLE, maskImage: DOODLE, WebkitMaskSize: '160px 160px', maskSize: '160px 160px',
+          }} />
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ fontFamily: "'Baloo 2', sans-serif", fontWeight: 800, fontSize: '52px', color: 'var(--app-accent)', opacity: 0.06, whiteSpace: 'nowrap' }}>
+              PolyNet
+            </span>
+          </div>
         </div>
 
-        <div style={{ position: 'relative', height: '100%', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
+        <div
+          ref={listRef}
+          onScroll={handleListScroll}
+          style={{ position: 'relative', height: '100%', padding: '14px 16px 10px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', overflowAnchor: 'none' }}
+        >
           {loading ? (
             <MessagesSkeleton />
           ) : messages.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', marginTop: '24px' }}>Say hello 👋</p>
+            <div style={{ margin: 'auto', textAlign: 'center', padding: '20px' }}>
+              <div style={{ fontSize: '34px', marginBottom: '6px' }}>👋</div>
+              <p style={{ margin: 0, color: 'var(--text-strong)', fontSize: '14px', fontWeight: 700 }}>Say hello</p>
+              <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '12.5px' }}>Start the conversation with {isSelfChat ? 'yourself' : conversation.otherName}.</p>
+            </div>
           ) : (
-            messages.map((m) => {
+            messages.map((m, i) => {
+              const prev = messages[i - 1]
+              const next = messages[i + 1]
               const mine = m.sender_id === session.user.id
               const hasRef = !!m.ref_listing_image
               const hasText = m.content && m.content.trim().length > 0
+              const newDay = !prev || !sameDay(prev.created_at, m.created_at)
+              const groupedWithPrev = !newDay && prev && prev.sender_id === m.sender_id && !hasRef
+              const groupedWithNext = next && sameDay(next.created_at, m.created_at) && next.sender_id === m.sender_id && !next.ref_listing_image
+              const showTime = !groupedWithNext || messageTime(next.created_at) !== messageTime(m.created_at)
+              const r = 18, tight = 5
+              const radius = mine
+                ? `${r}px ${groupedWithPrev ? tight : r}px ${groupedWithNext ? tight : 4}px ${r}px`
+                : `${groupedWithPrev ? tight : r}px ${r}px ${r}px ${groupedWithNext ? tight : 4}px`
 
               return (
-                <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start' }}>
+                <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', marginTop: i === 0 ? 0 : (groupedWithPrev ? 2 : 10) }}>
+                  {newDay && (
+                    <div style={{ alignSelf: 'center', margin: i === 0 ? '0 0 12px' : '10px 0 14px', padding: '4px 12px', borderRadius: '999px', background: 'var(--card-bg)', border: '1px solid var(--app-border)', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      {dayLabel(m.created_at)}
+                    </div>
+                  )}
                   {hasRef && (
                     <div style={{
                       display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px',
@@ -1355,12 +1467,14 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                   {hasText && (
                     <div style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', alignItems: 'flex-end', gap: '6px', width: '100%' }}>
                       {!mine && (
-                        <InitialsAvatar
-                          name={conversation.otherName}
-                          url={conversation.otherAvatar}
-                          size={22}
-                          onClick={!isSelfChat ? openOtherProfile : undefined}
-                        />
+                        groupedWithNext
+                          ? <div style={{ width: 22, flexShrink: 0 }} />
+                          : <InitialsAvatar
+                              name={conversation.otherName}
+                              url={conversation.otherAvatar}
+                              size={22}
+                              onClick={!isSelfChat ? openOtherProfile : undefined}
+                            />
                       )}
                       <div
                         onMouseDown={(e) => handleMessagePressStart(m, mine, e)}
@@ -1370,30 +1484,66 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                         onTouchMove={handleMessageTouchMove}
                         onTouchEnd={handleMessagePressEnd}
                         style={{
-                          maxWidth: '75%', padding: '10px 14px', borderRadius: mine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                          maxWidth: '75%', padding: '9px 13px', borderRadius: radius,
                           background: mine ? 'var(--app-accent)' : 'var(--card-bg)',
                           color: mine ? '#fff' : 'var(--text-body)',
                           border: mine ? 'none' : '1px solid var(--app-border)',
-                          fontSize: '13.5px', lineHeight: 1.5, textAlign: 'left',
+                          fontSize: '14px', lineHeight: 1.45, textAlign: 'left',
+                          whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
                           userSelect: 'none', WebkitUserSelect: 'none',
+                          opacity: String(m.id).startsWith('tmp-') ? 0.7 : 1,
                         }}
                       >
                         {m.content}
                       </div>
                     </div>
                   )}
-                  <div style={{
-                    fontSize: '10px', color: 'var(--text-muted)', marginTop: '3px',
-                    marginRight: mine ? '4px' : 0, marginLeft: mine || !hasText ? 0 : '28px',
-                  }}>
-                    {messageTime(m.created_at)}
-                  </div>
+                  {showTime && (
+                    <div style={{
+                      fontSize: '10px', color: 'var(--text-muted)', marginTop: '3px',
+                      marginRight: mine ? '4px' : 0, marginLeft: mine || !hasText ? 0 : '28px',
+                    }}>
+                      {messageTime(m.created_at)}
+                    </div>
+                  )}
                 </div>
               )
             })
           )}
-          <div ref={bottomRef} />
         </div>
+
+        {/* Jump-to-latest: right side, only when scrolled up. Shows how many
+            new messages arrived while you were reading older ones. */}
+        <AnimatePresence>
+          {showJump && !loading && (
+            <motion.button
+              key="jump"
+              initial={{ opacity: 0, scale: 0.8, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.8, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+              onClick={() => { scrollToBottom(true); setUnseen(0) }}
+              aria-label="Jump to latest message"
+              style={{
+                position: 'absolute', right: '14px', bottom: `${inputBarHeight + keyboardOffset + 12}px`, zIndex: 5,
+                width: '42px', height: '42px', borderRadius: '50%', cursor: 'pointer',
+                background: 'var(--card-bg)', color: 'var(--app-accent)',
+                border: '1px solid var(--app-border)', boxShadow: '0 4px 14px rgba(0,0,0,0.14)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 9l6 6 6-6M6 15l6 6 6-6" opacity="0" />
+                <path d="M6 7l6 6 6-6" /><path d="M6 13l6 6 6-6" />
+              </svg>
+              {unseen > 0 && (
+                <span style={{ position: 'absolute', top: '-6px', right: '-4px', minWidth: '19px', height: '19px', padding: '0 5px', boxSizing: 'border-box', borderRadius: '999px', background: 'var(--app-accent)', color: '#fff', fontSize: '10.5px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {unseen > 99 ? '99+' : unseen}
+                </span>
+              )}
+            </motion.button>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* MESSAGE INPUT BAR — fixed at the bottom, but its `bottom` offset
