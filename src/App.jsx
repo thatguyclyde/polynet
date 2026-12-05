@@ -141,6 +141,19 @@ function NetworkErrorScreen({ onRetry, retrying }) {
   )
 }
 
+// The sentence shown for a notification: who did it, and what.
+function notificationText(n) {
+  const who = n.source_name || 'Someone'
+  if (n.type === 'like') return `${who} liked your post`
+  if (n.type === 'comment') return `${who} commented on your post`
+  if (n.type === 'message') {
+    const generic = !n.content || n.content === 'You have a new message'
+    if (generic) return `New message from ${who}`
+    return n.source_name ? `New message from ${who}: ${n.content}` : n.content
+  }
+  return n.content
+}
+
 const AWAITING_CONFIRMATION_KEY = 'polynet_awaiting_confirmation'
 
 function App() {
@@ -599,6 +612,20 @@ function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  // A tapped phone alert for a message opens PolyNet at  /?chat=<id>&name=...
+  // Once the person is fully signed in, open that chat and tidy the address.
+  useEffect(() => {
+    if (!(session && onboarded === true && termsAccepted && hasSeenWalkthrough)) return
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const chatWith = params.get('chat')
+      if (!chatWith) return
+      const name = params.get('name') || 'PolyNet Student'
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash)
+      handleStartChat({ listingId: null, listingTitle: null, sellerId: chatWith, sellerName: name, sellerAvatar: null })
+    } catch {}
+  }, [session, onboarded, termsAccepted, hasSeenWalkthrough])
+
   function handleTabClick(targetId) {
     if (navigator.vibrate) navigator.vibrate(8)
     setPage(targetId)
@@ -636,6 +663,24 @@ function App() {
     }
     setShowProfile(false)
     setShowNotifications(false)
+  }
+
+  // Tapping a notification takes you to what it is about: the chat for a
+  // message, the post for a like or comment.
+  function handleNotificationOpen(n) {
+    if (n.type === 'message' && n.source_user_id) {
+      setShowNotifications(false)
+      handleStartChat({
+        listingId: null, listingTitle: null,
+        sellerId: n.source_user_id, sellerName: n.source_name || 'PolyNet Student', sellerAvatar: null,
+      })
+    } else if (n.type === 'like' || n.type === 'comment') {
+      const postId = n.metadata?.post_id || n.source_id
+      if (!postId) return
+      setShowNotifications(false)
+      setPendingPostId(postId)
+      setPage('feed')
+    }
   }
 
   function handleStartChat(chatDetails) {
@@ -780,7 +825,8 @@ function App() {
                         </div>
                       ) : (
                         notifications.map(n => (
-                          <div key={n.id} style={{
+                          <div key={n.id} onClick={() => handleNotificationOpen(n)} style={{
+                            cursor: ['message', 'like', 'comment'].includes(n.type) ? 'pointer' : 'default',
                             borderRadius: '12px', background: n.read ? 'transparent' : 'var(--app-accent-soft)',
                             border: n.read ? '1px solid var(--app-border-soft)' : '1px solid var(--app-accent)',
                             padding: '10px 10px', marginBottom: '8px',
@@ -789,7 +835,7 @@ function App() {
                               {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : 'Update'}
                             </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--text-body)', lineHeight: 1.4 }}>
-                              {n.content}
+                              {notificationText(n)}
                             </div>
                             <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '6px' }}>
                               {new Date(n.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
