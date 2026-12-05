@@ -120,6 +120,22 @@ function categoryIcon(id) {
 // Single source of truth for "what images does this listing have" — prefers
 // the new image_urls array, falls back to the old single image_url column
 // for listings created before multi-image support existed.
+// Small pill naming the campus a listing is from. `onImage` = the dark glass
+// version that sits on top of a photo; otherwise the soft purple version.
+function RegionTag({ region, onImage = false }) {
+  return (
+    <span style={{
+      display: 'inline-block', padding: onImage ? '3px 9px' : '4px 10px', borderRadius: '999px',
+      fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.2px', lineHeight: 1.2, whiteSpace: 'nowrap',
+      ...(onImage
+        ? { background: 'rgba(15,10,30,0.62)', color: '#fff', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }
+        : { background: 'var(--app-accent-soft)', color: 'var(--app-accent)' }),
+    }}>
+      {region}
+    </span>
+  )
+}
+
 function getListingImages(listing) {
   if (listing?.image_urls && listing.image_urls.length > 0) return listing.image_urls
   if (listing?.image_url) return [listing.image_url]
@@ -947,8 +963,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
           transition={{ delay: 0.1, duration: 0.25 }}
           style={{ padding: '20px' }}
         >
-          <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--app-accent)', marginBottom: '6px' }}>
-            ${Number(l.price).toFixed(2)}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '6px' }}>
+            <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--app-accent)' }}>
+              ${Number(l.price).toFixed(2)}
+            </div>
+            {l.region && <RegionTag region={l.region} />}
           </div>
           <h2 style={{ margin: '0 0 12px', fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)', textAlign: 'left', wordBreak: 'break-word', overflowWrap: 'break-word' }}>{l.title}</h2>
 
@@ -1590,6 +1609,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                     onTouchMove={handlePressMove}
                     onTouchEnd={handlePressEnd}
                     style={{
+                      position: 'relative',
                       background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden',
                       border: '1px solid var(--app-border)', cursor: 'pointer',
                       boxShadow: 'var(--shadow-card)',
@@ -1619,6 +1639,12 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <Icon name={categoryIcon(l.category)} size={28} color="var(--app-accent)" />
                       </div>
                     </motion.div>
+                    {/* Region tag: only on listings from other campuses */}
+                    {l.region && l.region !== myRegion && (
+                      <div style={{ position: 'absolute', top: '8px', left: '8px', pointerEvents: 'none' }}>
+                        <RegionTag region={l.region} onImage />
+                      </div>
+                    )}
                     <div style={{ padding: '10px' }}>
                       <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--app-accent)' }}>
                         ${Number(l.price).toFixed(2)}
@@ -1630,7 +1656,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         {l.title}
                       </div>
                       <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                        {timeAgo(l.created_at)}{l.region && l.region !== myRegion ? ` · ${l.region}` : ''}
+                        {timeAgo(l.created_at)}
                       </div>
                     </div>
                   </div>
