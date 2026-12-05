@@ -135,7 +135,7 @@ function ConfirmEmailModal({ onDismiss }) {
           </svg>
         </div>
         <h3 style={{ margin: '0 0 10px', fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>
-          Nice! 🎉
+          Almost there
         </h3>
         <p style={{ margin: '0 0 24px', fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
           Open your new email and tap <strong style={{ color: 'var(--text-strong)' }}>"Confirm Signup"</strong> to secure your account.
