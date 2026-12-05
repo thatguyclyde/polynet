@@ -222,6 +222,8 @@ function App() {
   // from App alone wouldn't actually close anything inside those screens.
   const [chatThreadOpen, setChatThreadOpen] = useState(false)
   const [listingDetailOpen, setListingDetailOpen] = useState(false)
+  // True while a skill's results are open in Skills: the tabs must not swipe.
+  const [skillOpen, setSkillOpen] = useState(false)
 
   // Now real counts, not booleans — drives the numbered badge on each tab.
   const [unreadChatsCount, setUnreadChatsCount] = useState(0)
@@ -822,7 +824,7 @@ function App() {
         <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           <motion.div
             key={page}
-           drag={hideChrome ? false : 'x'}
+           drag={hideChrome || skillOpen ? false : 'x'}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.5}
             onDragEnd={handleDragEnd}
@@ -840,7 +842,7 @@ function App() {
             }}
           >
             {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} onOverlayChange={setListingDetailOpen} openPostId={pendingPostId} onOpenPostHandled={() => setPendingPostId(null)} />}
-            {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
+            {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} onSkillOpenChange={setSkillOpen} />}
             {page === 'polymart' && (
               <Polymart
                 session={session}

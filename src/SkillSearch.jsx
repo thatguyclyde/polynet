@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
@@ -236,7 +236,7 @@ function Avatar({ url, name, size = 46 }) {
   )
 }
 
-function SkillSearch({ session, onStartChat }) {
+function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const { isDark } = useTheme()
   // Last-loaded skills survive switching tabs (see screenCache.js): coming
   // back shows them instantly and only refreshes if they're over 30s old.
@@ -254,6 +254,7 @@ function SkillSearch({ session, onStartChat }) {
   const [campusScope, setCampusScope] = useState(init.scope) // 'all' campuses or 'mine'
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const scrollRef = useRef(null)
 
   // Back from a skill's results (or a typed search) returns to the skills grid.
   useBackClose(query.trim().length > 0, () => setQuery(''), 'skill-results')
@@ -339,12 +340,21 @@ function SkillSearch({ session, onStartChat }) {
 
   const trimmed = query.trim()
 
+  // Tell App while a skill's results are showing, so the main tabs stop
+  // reacting to sideways swipes and the person can just scroll through people.
+  useEffect(() => {
+    onSkillOpenChange?.(trimmed.length > 0)
+    return () => onSkillOpenChange?.(false)
+  }, [trimmed.length > 0])
+
   const visibleSkills = useMemo(
     () => activeCat === 'All' ? browseSkills : browseSkills.filter(sk => categoryFor(sk.icon) === activeCat),
     [browseSkills, activeCat]
   )
 
   function openSkill(name) {
+    // Start the results at the top, so the entrance animation is seen in full.
+    scrollRef.current?.scrollTo({ top: 0 })
     setQuery(name)
   }
 
@@ -441,7 +451,7 @@ function SkillSearch({ session, onStartChat }) {
         </p>
       </div>
 
-      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
+      <div ref={scrollRef} className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
         <div style={{ padding: '12px 20px 6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
@@ -455,7 +465,7 @@ function SkillSearch({ session, onStartChat }) {
               aria-label="Search skills"
               autoComplete="off"
               enterKeyHint="search"
-              placeholder="Search a skill, e.g. graphic design"
+              placeholder="Search skills"
               style={{
                 width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
@@ -503,8 +513,20 @@ function SkillSearch({ session, onStartChat }) {
             </div>
           </div>
         ) : !trimmed ? (
-            <>
-              <div className="skill-cats" style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '12px 20px 12px', scrollbarWidth: 'none' }}>
+            <motion.div
+              key="browse"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
+            >
+              <div
+                className="skill-cats"
+                // Sideways drags here only scroll the chips; they never reach
+                // the main tabs' swipe handler.
+                onPointerDown={e => e.stopPropagation()}
+                onTouchStart={e => e.stopPropagation()}
+                style={{ display: 'flex', gap: '8px', overflowX: 'auto', padding: '12px 20px 12px', scrollbarWidth: 'none', touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
+              >
                 {CATEGORIES.map(c => {
                   const active = c === activeCat
                   return (
@@ -560,9 +582,18 @@ function SkillSearch({ session, onStartChat }) {
                   </motion.div>
                 ))}
               </div>
-            </>
+              <p style={{ margin: '0 20px 8px', textAlign: 'center', fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Got a skill of your own? Add it to your profile so people can find you.
+              </p>
+            </motion.div>
         ) : results.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '70px 30px' }}>
+          <motion.div
+            key="empty"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
+            style={{ textAlign: 'center', padding: '70px 30px' }}
+          >
             <Icon name="search" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
             <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No one found with that skill yet</p>
             <p
@@ -571,24 +602,17 @@ function SkillSearch({ session, onStartChat }) {
             >
               Browse all skills
             </p>
-            <p style={{ color: 'var(--text-muted)', fontSize: '11.5px', margin: '26px 0 8px' }}>Or try one of these</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
-              {browseSkills.slice(0, 6).map(sk => (
-                <span
-                  key={sk.name} role="button" tabIndex={0} onClick={() => openSkill(sk.name)}
-                  onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
-                  style={{
-                    padding: '5px 12px', borderRadius: '999px', background: 'var(--app-accent-soft)',
-                    color: 'var(--app-accent)', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
-                  }}
-                >
-                  {sk.name}
-                </span>
-              ))}
-            </div>
-          </div>
+            <p style={{ color: 'var(--text-muted)', fontSize: '11.5px', margin: '22px 0 0', lineHeight: 1.5 }}>
+              Got this skill? Add it to your profile so people can find you.
+            </p>
+          </motion.div>
         ) : (
-          <>
+          <motion.div
+            key="results"
+            initial={{ opacity: 0, y: 18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
+          >
             {/* One slim row: a round back button on the left, sort on the right */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 20px 12px' }}>
               <div
@@ -719,7 +743,7 @@ function SkillSearch({ session, onStartChat }) {
                 </motion.div>
               ))}
             </div>
-          </>
+          </motion.div>
         )}
       </div>
 
