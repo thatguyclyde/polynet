@@ -1293,7 +1293,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.35}
       onDragEnd={handleThreadDragEnd}
-      style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}
+      style={{ height: '100dvh', maxHeight: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}
     >
       {/* HEADER — fixed, stays put regardless of message-list scroll */}
       <div
@@ -1399,10 +1399,9 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         <div aria-hidden style={{
           position: 'absolute', inset: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`,
           pointerEvents: 'none', overflow: 'hidden',
-          background: 'linear-gradient(180deg, var(--app-accent-soft) 0%, transparent 38%, transparent 70%, var(--app-accent-soft) 100%)',
         }}>
           <div style={{
-            position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.07,
+            position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.05,
             WebkitMaskImage: DOODLE, maskImage: DOODLE, WebkitMaskSize: '160px 160px', maskSize: '160px 160px',
           }} />
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1415,7 +1414,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         <div
           ref={listRef}
           onScroll={handleListScroll}
-          style={{ position: 'relative', height: '100%', padding: '14px 16px 10px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', overflowAnchor: 'none' }}
+          style={{ position: 'relative', height: '100%', padding: '14px 16px 26px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', overflowAnchor: 'none' }}
         >
           {loading ? (
             <MessagesSkeleton />
