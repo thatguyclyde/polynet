@@ -54,7 +54,7 @@ function ComingSoonDots() {
 
 // Shown while re-checking session after the person returns to the tab
 // following an email-confirmation tap — distinct from the generic
-// ComingSoonDots so it's clear something specific ("logging you in") is
+// ComingSoonDots so it's clear something specific ("finishing up") is
 // happening, not just a normal app boot.
 function LoggingInScreen() {
   return (
@@ -73,7 +73,7 @@ function LoggingInScreen() {
         ))}
       </div>
       <p style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-muted)', margin: 0 }}>
-        Logging in…
+        Finishing up…
       </p>
       <style>{`
         @keyframes dotPulse {
@@ -269,7 +269,7 @@ function App() {
     }
   })
   // True only while actively re-checking for a session after the tab
-  // becomes visible again post-confirmation — drives the "Logging in…" screen.
+  // becomes visible again post-confirmation — drives the "Finishing up…" screen.
   const [confirmingOnReturn, setConfirmingOnReturn] = useState(false)
 
   const checkUserProfile = async (userSession) => {
@@ -471,7 +471,7 @@ function App() {
   // we're expecting an email confirmation. If confirmation already fully
   // processed, the very first check usually finds it — reading as an
   // effectively silent, near-instant proceed. If it's still processing,
-  // "Logging in…" stays up while this keeps retrying, up to ~12s, before
+  // "Finishing up…" stays up while this keeps retrying, up to ~12s, before
   // quietly giving up and leaving the person on the auth screen.
   async function recheckSessionOnReturn() {
     setConfirmingOnReturn(true)
