@@ -239,7 +239,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const [query, setQuery] = useState('')
   const [viewingProfileId, setViewingProfileId] = useState(null)
   const [activeCat, setActiveCat] = useState('All')
-  const [sortBy, setSortBy] = useState('match') // 'match' | 'year-desc' | 'year-asc' | 'recs'
+  const [sortBy, setSortBy] = useState('recs') // 'recs' (Recommended) | 'year-desc' | 'year-asc'
   const [recCounts, setRecCounts] = useState(init.data?.recCounts ?? {}) // userId -> number of recommendations
   const [myRegion, setMyRegion] = useState(init.data?.myRegion ?? null)
   const [campusScope, setCampusScope] = useState(init.scope) // 'all' campuses or 'mine'
@@ -338,6 +338,11 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     onSkillOpenChange?.(trimmed.length > 0)
     return () => onSkillOpenChange?.(false)
   }, [trimmed.length > 0])
+
+  // Every time a skill is opened, the people list starts on Recommended again.
+  useEffect(() => {
+    if (!trimmed) setSortBy('recs')
+  }, [trimmed === ''])
 
   const visibleSkills = useMemo(
     () => activeCat === 'All' ? browseSkills : browseSkills.filter(sk => categoryFor(sk.icon) === activeCat),
@@ -457,7 +462,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
               aria-label="Search skills"
               autoComplete="off"
               enterKeyHint="search"
-              placeholder="Search skills"
+              placeholder="What are you looking for?"
               style={{
                 width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
@@ -647,21 +652,21 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
               <div
                 role="button" tabIndex={0}
                 aria-label="Change sort order"
-                onClick={() => setSortBy(v => v === 'match' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : v === 'year-asc' ? 'recs' : 'match')}
-                onKeyDown={e => { if (e.key === 'Enter') setSortBy(v => v === 'match' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : v === 'year-asc' ? 'recs' : 'match') }}
+                onClick={() => setSortBy(v => v === 'recs' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : 'recs')}
+                onKeyDown={e => { if (e.key === 'Enter') setSortBy(v => v === 'recs' ? 'year-desc' : v === 'year-desc' ? 'year-asc' : 'recs') }}
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: '6px',
                   padding: '8px 13px', borderRadius: '999px', cursor: 'pointer', flexShrink: 0,
-                  background: sortBy === 'match' ? 'var(--card-bg)' : 'var(--app-accent-soft)',
-                  border: sortBy === 'match' ? '1px solid var(--app-border)' : '1px solid transparent',
-                  color: sortBy === 'match' ? 'var(--text-strong)' : 'var(--app-accent)',
+                  background: sortBy === 'recs' ? 'var(--card-bg)' : 'var(--app-accent-soft)',
+                  border: sortBy === 'recs' ? '1px solid var(--app-border)' : '1px solid transparent',
+                  color: sortBy === 'recs' ? 'var(--text-strong)' : 'var(--app-accent)',
                   fontSize: '12px', fontWeight: 700,
                 }}
               >
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />
                 </svg>
-                {sortBy === 'match' ? 'Best match' : sortBy === 'year-desc' ? 'Highest year' : sortBy === 'year-asc' ? 'Lowest year' : 'Most recommended'}
+                {sortBy === 'recs' ? 'Recommended' : sortBy === 'year-desc' ? 'Highest year' : 'Lowest year'}
               </div>
             </div>
 
