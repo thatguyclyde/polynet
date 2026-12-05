@@ -478,8 +478,9 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
             autoComplete="off"
             enterKeyHint="search"
             placeholder="What are you looking for?"
+            className="skill-search-input"
             style={{
-              width: '100%', padding: '11px 38px 11px 36px', borderRadius: '12px',
+              width: '100%', padding: query ? '11px 38px 11px 36px' : '11px 10px 11px 36px', textOverflow: 'ellipsis', borderRadius: '12px',
               border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
               fontSize: '13.5px', outline: 'none', boxSizing: 'border-box', color: 'var(--text-strong)',
             }}
@@ -852,6 +853,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap');
         .skill-cats::-webkit-scrollbar { display: none; }
+        .skill-search-input::placeholder { font-size: 12px; white-space: nowrap; }
         @keyframes skillSkelPulse {
           0%, 100% { opacity: 0.55; }
           50% { opacity: 1; }
