@@ -211,6 +211,10 @@ function App() {
   const [myAvatar, setMyAvatar] = useState(null)
 
   const [pendingChat, setPendingChat] = useState(null)
+  // Set when the founder taps View on a report: the post / listing to jump to.
+  // Feed and Polymart pick it up, open it, then clear it.
+  const [pendingPostId, setPendingPostId] = useState(null)
+  const [pendingListingId, setPendingListingId] = useState(null)
   // These two only reflect state that actually lives inside Chats.jsx and
   // Polymart.jsx (passed up via onThreadOpenChange / onListingOpenChange)
   // — so the back-button handling for "close the open thread" / "close the
@@ -616,6 +620,22 @@ function App() {
     }
   }
 
+  // Founder's Reports screen -> View. Closes the Profile overlay and takes
+  // them straight to the reported post or listing.
+  function handleOpenReportTarget(report) {
+    if (report.target_type === 'post') {
+      setPendingPostId(report.target_id)
+      setPage('feed')
+    } else if (report.target_type === 'listing') {
+      setPendingListingId(report.target_id)
+      setPage('polymart')
+    } else {
+      return
+    }
+    setShowProfile(false)
+    setShowNotifications(false)
+  }
+
   function handleStartChat(chatDetails) {
     setPendingChat(chatDetails)
     setPage('chats')
@@ -819,13 +839,15 @@ function App() {
               overflow: 'hidden', touchAction: 'pan-y',
             }}
           >
-            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} onOverlayChange={setListingDetailOpen} />}
+            {page === 'feed' && <Feed session={session} onOpenChats={() => setPage('chats')} onStartChat={handleStartChat} onOverlayChange={setListingDetailOpen} openPostId={pendingPostId} onOpenPostHandled={() => setPendingPostId(null)} />}
             {page === 'skills' && <SkillSearch session={session} onStartChat={handleStartChat} />}
             {page === 'polymart' && (
               <Polymart
                 session={session}
                 onMessageSeller={handleStartChat}
                 onListingOpenChange={setListingDetailOpen}
+                openListingId={pendingListingId}
+                onOpenListingHandled={() => setPendingListingId(null)}
               />
             )}
             {page === 'chats' && (
@@ -923,7 +945,7 @@ function App() {
                 }}
               >
                 <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--page-bg)' }} />}>
-                  <Profile session={session} onBack={() => setShowProfile(false)} />
+                  <Profile session={session} onBack={() => setShowProfile(false)} onOpenReportTarget={handleOpenReportTarget} />
                 </Suspense>
               </motion.div>
             </>
