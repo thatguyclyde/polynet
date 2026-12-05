@@ -537,7 +537,7 @@ function BlockedUsersPage({ session, onBack }) {
   )
 }
 
-function Profile({ session, onBack }) {
+function Profile({ session, onBack, onOpenReportTarget }) {
   const { isDark, toggleTheme } = useTheme()
   const { supported: pushSupported, permission: pushPermission, isSubscribed, subscribing, subscribe, unsubscribe } = usePushNotifications(session)
 
@@ -801,7 +801,7 @@ function Profile({ session, onBack }) {
   }
 
   if (showReports) {
-    return <ReportsScreen onBack={() => setShowReports(false)} />
+    return <ReportsScreen onBack={() => setShowReports(false)} onOpenTarget={onOpenReportTarget} />
   }
 
   if (showBlockedUsers) {

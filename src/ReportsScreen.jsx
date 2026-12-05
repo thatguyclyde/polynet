@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import { getDisplayName } from './DisplayName'
+import { useBackClose } from './UseBackClose'
 
 function timeAgo(dateStr) {
   const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000)
@@ -16,10 +17,14 @@ function whatsappNotifyUrl(number, text) {
 }
 const WHATSAPP_NUMBER = '263787525495'
 
-function ReportsScreen({ onBack }) {
+function ReportsScreen({ onBack, onOpenTarget }) {
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('open') // 'open' | 'resolved' | 'all'
+  // A reported chat can't be opened live (the founder isn't in that
+  // conversation), so View shows the saved copy of its messages instead.
+  const [chatView, setChatView] = useState(null)
+  useBackClose(!!chatView, () => setChatView(null), 'reports-chat-view')
 
   useEffect(() => {
     fetchReports()
@@ -29,7 +34,7 @@ function ReportsScreen({ onBack }) {
     setLoading(true)
     const { data, error } = await supabase
       .from('reports')
-      .select('id, target_type, target_id, context_author_id, reason, context_preview, status, created_at, reporter:profiles!reports_reporter_id_fkey(full_name, is_admin, admin_title), author:profiles!reports_context_author_id_fkey(full_name, is_admin, admin_title)')
+      .select('id, target_type, target_id, reporter_id, context_author_id, reason, context_preview, content_snapshot, status, created_at, reporter:profiles!reports_reporter_id_fkey(full_name, is_admin, admin_title), author:profiles!reports_context_author_id_fkey(full_name, is_admin, admin_title)')
       .order('created_at', { ascending: false })
     if (error) console.error('Error fetching reports:', error.message)
     setReports(data || [])
@@ -44,6 +49,16 @@ function ReportsScreen({ onBack }) {
       return
     }
     setReports(prev => prev.map(r => r.id === report.id ? { ...r, status: nextStatus } : r))
+  }
+
+  function handleView(report) {
+    if (report.target_type === 'chat') {
+      setChatView(report)
+      return
+    }
+    // Posts and listings: hand off to the app, which closes this screen and
+    // takes the founder straight to the item.
+    onOpenTarget?.(report)
   }
 
   const filtered = reports.filter(r => filter === 'all' ? true : r.status === filter)
@@ -134,7 +149,20 @@ function ReportsScreen({ onBack }) {
                   <div>Reported by {reporterName} · {timeAgo(r.created_at)}</div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+                {(r.target_type === 'chat' || onOpenTarget) && (
+                  <button
+                    onClick={() => handleView(r)}
+                    style={{
+                      width: '100%', marginTop: '12px', padding: '10px', borderRadius: '10px',
+                      border: '1.5px solid var(--app-accent)', background: 'var(--app-accent-soft)',
+                      color: 'var(--app-accent)', fontWeight: 800, fontSize: '12.5px', cursor: 'pointer',
+                    }}
+                  >
+                    View {r.target_type === 'chat' ? 'messages' : r.target_type}
+                  </button>
+                )}
+
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                   <a
                     href={whatsappNotifyUrl(WHATSAPP_NUMBER, notifyText)}
                     style={{
@@ -163,6 +191,61 @@ function ReportsScreen({ onBack }) {
           })
         )}
       </div>
+
+      {chatView && (
+        <div
+          onClick={() => setChatView(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%', maxWidth: '480px', maxHeight: '80vh', display: 'flex', flexDirection: 'column',
+              background: 'var(--card-bg)', borderRadius: '24px 24px 0 0', padding: '14px 18px 20px',
+            }}
+          >
+            <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '0 auto 12px' }} />
+            <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-strong)' }}>Reported chat</div>
+            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '4px 0 10px' }}>
+              Last messages saved when this was reported. Reason: {chatView.reason}
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              {(chatView.content_snapshot?.messages || []).length === 0 ? (
+                <p style={{ fontSize: '13px', color: 'var(--text-muted)', textAlign: 'center', padding: '24px 0' }}>
+                  No messages were saved with this report.
+                </p>
+              ) : (
+                chatView.content_snapshot.messages.map((m, i) => {
+                  const fromReporter = m.sender_id === chatView.reporter_id
+                  const name = fromReporter
+                    ? getDisplayName(chatView.reporter, 'Reporter')
+                    : (chatView.author ? getDisplayName(chatView.author, 'Other person') : 'Other person')
+                  return (
+                    <div key={i} style={{ marginBottom: '10px', display: 'flex', flexDirection: 'column', alignItems: fromReporter ? 'flex-end' : 'flex-start' }}>
+                      <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                        {name}{fromReporter ? ' (reporter)' : ''} · {timeAgo(m.created_at)}
+                      </div>
+                      <div style={{
+                        maxWidth: '85%', padding: '8px 12px', borderRadius: '14px', fontSize: '13px', lineHeight: 1.45,
+                        background: fromReporter ? 'var(--app-accent-soft)' : 'var(--input-bg)', color: 'var(--text-body)',
+                        wordBreak: 'break-word',
+                      }}>
+                        {m.content}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+            <button
+              onClick={() => setChatView(null)}
+              style={{ marginTop: '12px', width: '100%', padding: '12px', borderRadius: '12px', border: 'none', background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '13.5px', cursor: 'pointer' }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       <style>{`
         @keyframes dotPulse {
