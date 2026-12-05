@@ -15,11 +15,7 @@ webpush.setVapidDetails(
   Deno.env.get("VAPID_PRIVATE_KEY")!,
 );
 
-const TITLES: Record<string, string> = {
-  message: "New message",
-  like: "New like",
-  comment: "New comment",
-};
+const GENERIC_MESSAGE = "You have a new message";
 
 Deno.serve(async (req) => {
   // Only our own webhook may call this.
@@ -30,6 +26,9 @@ Deno.serve(async (req) => {
   const payload = await req.json().catch(() => null);
   const n = payload?.record;
   if (!n) return new Response("no record", { status: 200 });
+
+  // "Your report was submitted" is only for the in-app list, not the lock screen.
+  if (n.type === "report") return new Response("skipped", { status: 200 });
 
   // The person the notification is for.
   const userId = n.user_id ?? n.recipient_id ?? n.receiver_id;
@@ -48,12 +47,51 @@ Deno.serve(async (req) => {
   }
   if (!subs || subs.length === 0) return new Response("no devices", { status: 200 });
 
-  const body = String(n.content ?? "").slice(0, 140);
+  // Who caused it (the person who liked, commented or messaged).
+  let actor: string | null = null;
+  if (n.source_user_id) {
+    const { data: person } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", n.source_user_id)
+      .maybeSingle();
+    actor = person?.full_name || null;
+  }
+  const who = actor ?? "Someone";
+
+  const postId = n.metadata?.post_id ?? n.source_id ?? null;
+  const content = String(n.content ?? "").slice(0, 140);
+
+  let title = "PolyNet";
+  let body = content;
+  let url = "/";
+  let tag = n.type ?? "update";
+
+  if (n.type === "message") {
+    title = actor ?? "New message";
+    body = !content || content === GENERIC_MESSAGE ? "Sent you a message" : content;
+    // One alert per sender, so messages from different people never merge.
+    tag = `chat-${n.source_user_id ?? "unknown"}`;
+    if (n.source_user_id) {
+      url = `/?chat=${n.source_user_id}&name=${encodeURIComponent(actor ?? "")}`;
+    }
+  } else if (n.type === "like") {
+    title = "New like";
+    body = `${who} liked your post`;
+    if (postId) { url = `/#post-${postId}`; tag = `like-${postId}`; }
+  } else if (n.type === "comment") {
+    title = "New comment";
+    body = `${who} commented on your post`;
+    if (postId) { url = `/#post-${postId}`; tag = `comment-${postId}`; }
+  }
+
   const message = JSON.stringify({
-    title: TITLES[n.type] ?? "PolyNet",
+    title,
     body,
-    url: "/",
-    tag: n.type ?? "update",
+    url,
+    tag,
+    type: n.type ?? "update",
+    actor_name: actor ?? undefined,
   });
 
   let sent = 0;
