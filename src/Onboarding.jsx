@@ -546,9 +546,15 @@ function StepSkills({ session, onNext, onBack }) {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search or type a skill..."
+          placeholder="Search, or type your own skill..."
           style={{ ...s.input, flexShrink: 0 }}
         />
+
+        {search.trim().length < 2 && (
+          <p style={{ margin: '7px 2px 0', fontSize: '11.5px', color: 'var(--text-muted)', flexShrink: 0 }}>
+            Not on the list? Type your own skill and tap Add.
+          </p>
+        )}
 
         {search.trim().length > 1 && !SUGGESTED_SKILLS.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
           <div style={{ ...s.customChip, flexShrink: 0 }} onClick={() => addSkill(search.trim())}>
