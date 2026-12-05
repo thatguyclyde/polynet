@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
+import { useBackClose } from './UseBackClose'
 
 const SUPPORT_EMAIL = 'polynetzim@gmail.com'
 
@@ -74,6 +76,13 @@ function Dots() {
 function TermsScreen({ session, onAgree, onReject }) {
   const [loading, setLoading] = useState(false) // 'agree' | 'reject' | false
   const [error, setError] = useState('')
+  // The "Leave sign-up?" prompt shown when the phone's back button is pressed.
+  const [showExit, setShowExit] = useState(false)
+
+  // Phone back button: instead of leaving by accident, ask first. While the
+  // prompt is open, back closes the prompt (the same as tapping Stay).
+  useBackClose(!showExit, () => setShowExit(true), 'terms-exit')
+  useBackClose(showExit, () => setShowExit(false), 'terms-exit-prompt')
 
   async function handleAgree() {
     setLoading('agree')
@@ -211,6 +220,66 @@ function TermsScreen({ session, onAgree, onReject }) {
           {loading === 'reject' ? 'Signing out…' : 'Reject'}
         </button>
       </div>
+
+      {/* Shown when the phone's back button is pressed, so nobody leaves by accident. */}
+      <AnimatePresence>
+        {showExit && (
+          <div style={{
+            position: 'fixed', inset: 0, zIndex: 500,
+            background: 'rgba(10,10,20,0.45)',
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: '24px',
+          }}>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 8 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              style={{
+                background: 'var(--card-bg)',
+                borderRadius: '24px',
+                padding: '30px 26px 24px',
+                width: '100%', maxWidth: '340px',
+                textAlign: 'center',
+                boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+                border: '1px solid var(--app-border)',
+              }}
+            >
+              <h3 style={{ margin: '0 0 10px', fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>
+                Leave sign-up?
+              </h3>
+              <p style={{ margin: '0 0 22px', fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                If you exit now, you'll be signed out. You need to accept the terms to use PolyNet.
+              </p>
+              <button
+                onClick={() => setShowExit(false)}
+                disabled={!!loading}
+                style={{
+                  width: '100%', padding: '13px', borderRadius: '14px', border: 'none',
+                  background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '14px',
+                  cursor: 'pointer', marginBottom: '10px',
+                }}
+              >
+                Stay
+              </button>
+              <button
+                onClick={handleReject}
+                disabled={!!loading}
+                style={{
+                  width: '100%', padding: '13px', borderRadius: '14px',
+                  border: '1px solid var(--app-border-soft)', background: 'transparent',
+                  color: 'var(--text-strong)', fontWeight: 700, fontSize: '14px', cursor: 'pointer',
+                  opacity: loading ? 0.8 : 1,
+                }}
+              >
+                {loading === 'reject' ? 'Exiting…' : 'Exit'}
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
