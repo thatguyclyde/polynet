@@ -113,6 +113,61 @@ const CATEGORIES = [
   { id: 'other',       label: 'Other',       icon: 'package' },
 ]
 
+// ── Typo-tolerant listing search ───────────────────────────────────────
+// Every typed word must match the listing's title, category or description.
+// Matches: word starts with it, contains it (4+ letters), or is a close
+// misspelling (1 slip for 4–7 letters, 2 for 8+). Words in any order.
+function editDistance(a, b) {
+  const al = a.length, bl = b.length
+  if (!al) return bl
+  if (!bl) return al
+  const d = Array.from({ length: al + 1 }, (_, i) => [i, ...Array(bl).fill(0)])
+  for (let j = 0; j <= bl; j++) d[0][j] = j
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[al][bl]
+}
+function wordsOf(text) {
+  return (text || '').toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean)
+}
+// 0 = no match; higher = better. fuzzy=false for long free text (description).
+function tokenScore(token, words, full, fuzzy) {
+  if (words.some(w => w === token)) return 3
+  if (words.some(w => w.startsWith(token))) return 2.5
+  if (token.length >= 4 && full.includes(token)) return 2
+  if (fuzzy && token.length >= 4) {
+    const maxSlips = token.length >= 8 ? 2 : 1
+    for (const w of words) {
+      const d = Math.min(editDistance(token, w), editDistance(token, w.slice(0, token.length)))
+      if (d <= maxSlips) return 1.5
+    }
+  }
+  return 0
+}
+function listingSearchScore(l, tokens) {
+  const catLabel = (CATEGORIES.find(c => c.id === l.category)?.label || '')
+  const title = (l.title || '').toLowerCase()
+  const tWords = wordsOf(title)
+  const cWords = wordsOf(catLabel)
+  const dLower = (l.description || '').toLowerCase()
+  const dWords = wordsOf(dLower)
+  let total = 0
+  for (const t of tokens) {
+    const inTitle = tokenScore(t, tWords, title, true) * 2
+    const inCat = tokenScore(t, cWords, catLabel.toLowerCase(), true)
+    const inDesc = tokenScore(t, dWords, dLower, false) * 0.5
+    const best = Math.max(inTitle, inCat, inDesc)
+    if (best === 0) return 0
+    total += best
+  }
+  return total
+}
+
 function categoryIcon(id) {
   return CATEGORIES.find(c => c.id === id)?.icon || 'package'
 }
@@ -163,12 +218,12 @@ const shimmerBg = { ...feedShimmer }
 
 // Mimics one listing card (image + price + title lines) — used both for
 // the main grid's initial load and My Listings' sheet.
-function ListingCardSkeleton({ height = 120 }) {
+function ListingCardSkeleton({ height = 170 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
-      <div style={{ padding: '10px' }}>
-        <div style={{ width: '45%', height: '15px', borderRadius: '6px', marginBottom: '8px', ...shimmerBg }} />
+      <div style={{ padding: '8px 10px' }}>
+        <div style={{ width: '45%', height: '14px', borderRadius: '6px', marginBottom: '6px', ...shimmerBg }} />
         <div style={{ width: '75%', height: '12px', borderRadius: '6px', ...shimmerBg }} />
       </div>
     </div>
@@ -180,7 +235,7 @@ function ListingCardSkeleton({ height = 120 }) {
 // time; only this section swaps out while listings are loading.
 function ListingsGridSkeleton() {
   return (
-    <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
+    <div style={{ padding: '10px 12px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px' }}>
       <SkeletonShimmerStyle />
       {[0, 1, 2, 3, 4, 5].map(i => <ListingCardSkeleton key={i} />)}
     </div>
@@ -506,7 +561,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
   )
 }
 
-function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId, onOpenListingHandled }) {
+function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const { isDark } = useTheme()
   // Last-seen listings survive switching tabs (see screenCache.js): coming
   // back shows them instantly and only refreshes if they're over 30s old.
@@ -616,31 +671,6 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     onListingOpenChange?.(!!selectedListing || showComposer)
     return () => onListingOpenChange?.(false)
   }, [selectedListing, showComposer])
-
-  // The founder tapped View on a report: fetch that one listing (it may be
-  // from another campus, or already sold) and open its detail view.
-  const [unavailableNotice, setUnavailableNotice] = useState(false)
-  useBackClose(unavailableNotice, () => setUnavailableNotice(false), 'mart-unavailable')
-  useEffect(() => {
-    if (!openListingId) return
-    let cancelled = false
-    ;(async () => {
-      const { data, error } = await supabase
-        .from('marketplace_listings')
-        .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, profiles(full_name, department, avatar_url, is_admin, admin_title)')
-        .eq('id', openListingId)
-        .maybeSingle()
-      if (cancelled) return
-      onOpenListingHandled?.()
-      if (error || !data) {
-        if (error) console.error('Error opening reported listing:', error.message)
-        setUnavailableNotice(true)
-        return
-      }
-      setSelectedListing(data)
-    })()
-    return () => { cancelled = true }
-  }, [openListingId])
 
   // Reset the carousel/viewer whenever a different listing is opened.
   useEffect(() => {
@@ -885,11 +915,16 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
-  const filtered = listings.filter(l => {
-    const matchesCat = activeCat === 'all' || l.category === activeCat
-    const matchesSearch = l.title.toLowerCase().includes(search.toLowerCase())
-    return matchesCat && matchesSearch
-  })
+  const searchTokens = wordsOf(search)
+  let filtered = listings.filter(l => activeCat === 'all' || l.category === activeCat)
+  if (searchTokens.length > 0) {
+    // Best matches first; ties keep the original (newest-first) order.
+    filtered = filtered
+      .map((l, i) => ({ l, i, score: listingSearchScore(l, searchTokens) }))
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.i - b.i)
+      .map(x => x.l)
+  }
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1617,8 +1652,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             )}
 
             <div style={{
-              padding: '16px 20px', display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px',
+              padding: '10px 12px 16px', display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px',
             }}>
               {filtered.map(l => {
                 const thumb = getListingImages(l)[0]
@@ -1643,7 +1678,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                   >
                     {/* Shared layoutId with the detail page's hero image — this
                         drives the zoom-in transition on tap. */}
-                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', overflow: 'hidden' }}>
+                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '1 / 1', overflow: 'hidden' }}>
                       {thumb ? (
                         <img
                           src={thumb}
@@ -1670,17 +1705,17 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '10px' }}>
-                      <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--app-accent)' }}>
+                    <div style={{ padding: '6px 10px 7px', lineHeight: 1.2 }}>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', lineHeight: 1.2 }}>
                         ${Number(l.price).toFixed(2)}
                       </div>
                       <div style={{
-                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '2px',
+                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '0px', lineHeight: 1.25,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {l.title}
                       </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                      <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '1px', lineHeight: 1.2 }}>
                         {timeAgo(l.created_at)}
                       </div>
                     </div>
@@ -1709,16 +1744,6 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             title="Reported"
             body="Thank you for helping keep our community safe."
             onClose={() => setReportedNotice(false)}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {unavailableNotice && (
-          <InfoSheet
-            title="Listing unavailable"
-            body="This listing isn't available. It may have been deleted."
-            onClose={() => setUnavailableNotice(false)}
           />
         )}
       </AnimatePresence>
