@@ -501,7 +501,7 @@ function RotatingTagline({ color }) {
   )
 }
 
-function Feed({ session, onStartChat, onOverlayChange }) {
+function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHandled }) {
   const { isDark } = useTheme()
   // Note: keyboard-visibility detection for hiding the bottom tab bar now
   // lives in App.jsx (where the tab bar itself is rendered), so it works
@@ -673,6 +673,15 @@ function Feed({ session, onStartChat, onOverlayChange }) {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  // 1b) The founder tapped View on a report: same as opening a shared link.
+  useEffect(() => {
+    if (!openPostId) return
+    fetchedLinkRef.current = null
+    setLinkedPost(null)
+    setLinkTargetId(openPostId)
+    onOpenPostHandled?.()
+  }, [openPostId])
 
   // 2) The post isn't in the loaded list (older than the first 30, another
   //    campus's shared post, ...): fetch just that one post, once.
