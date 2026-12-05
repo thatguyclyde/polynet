@@ -1394,10 +1394,17 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         {/* Wallpaper: a soft accent wash, a faint doodle pattern (chat, star,
             cap, heart, bolt — painted in the accent colour through a mask so
             it follows light/dark theme), and the PolyNet mark. */}
-        <div aria-hidden style={{
-          position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden',
-          backgroundImage: DOODLE, backgroundSize: '160px 160px', backgroundPosition: 'center top',
-        }}>
+        <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
+          {/* The doodles are painted in the accent colour through a mask and
+              kept very faint, like the PolyNet mark, so they sit quietly
+              behind the messages instead of drawing the eye. */}
+          <div style={{
+            position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.06,
+            WebkitMaskImage: DOODLE, maskImage: DOODLE,
+            WebkitMaskSize: '160px 160px', maskSize: '160px 160px',
+            WebkitMaskPosition: 'center top', maskPosition: 'center top',
+            WebkitMaskRepeat: 'repeat', maskRepeat: 'repeat',
+          }} />
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <span style={{ fontFamily: "'Baloo 2', sans-serif", fontWeight: 800, fontSize: '52px', color: 'var(--app-accent)', opacity: 0.06, whiteSpace: 'nowrap' }}>
               PolyNet

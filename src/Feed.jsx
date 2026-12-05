@@ -57,18 +57,22 @@ function ComposerIcon({ name, size = 22, color = 'currentColor' }) {
 }
 
 // The coloured icon + word label shown on a post (and in the composer).
-function KindPill({ kind }) {
+function KindPill({ kind, compact = false }) {
   const k = POST_KINDS[kind]
   if (!k) return null
+  // compact = the smaller tag shown on posts in the feed; the full size is
+  // kept for the composer.
+  const box = compact ? 16 : 22
   return (
     <div style={{
-      display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 11px 3px 4px',
+      display: 'inline-flex', alignItems: 'center', gap: compact ? '5px' : '6px',
+      padding: compact ? '2px 8px 2px 3px' : '3px 11px 3px 4px',
       borderRadius: '999px', background: `${k.color}1A`, border: `1px solid ${k.color}40`,
     }}>
-      <span style={{ width: '22px', height: '22px', borderRadius: '50%', background: k.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <ComposerIcon name={kind} size={12} color="#fff" />
+      <span style={{ width: `${box}px`, height: `${box}px`, borderRadius: '50%', background: k.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <ComposerIcon name={kind} size={compact ? 9 : 12} color="#fff" />
       </span>
-      <span style={{ fontSize: '11.5px', fontWeight: 800, color: k.color }}>{k.title}</span>
+      <span style={{ fontSize: compact ? '10px' : '11.5px', fontWeight: 800, color: k.color, lineHeight: 1.2 }}>{k.title}</span>
     </div>
   )
 }
@@ -1457,8 +1461,8 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                 </div>
 
                 {POST_KINDS[post.post_kind] && (
-                  <div style={{ margin: '0 16px 8px', display: 'flex' }}>
-                    <KindPill kind={post.post_kind} />
+                  <div style={{ margin: '0 16px 6px', display: 'flex' }}>
+                    <KindPill kind={post.post_kind} compact />
                   </div>
                 )}
 
