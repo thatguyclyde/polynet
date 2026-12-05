@@ -113,6 +113,61 @@ const CATEGORIES = [
   { id: 'other',       label: 'Other',       icon: 'package' },
 ]
 
+// ── Typo-tolerant listing search ───────────────────────────────────────
+// Every typed word must match the listing's title, category or description.
+// Matches: word starts with it, contains it (4+ letters), or is a close
+// misspelling (1 slip for 4–7 letters, 2 for 8+). Words in any order.
+function editDistance(a, b) {
+  const al = a.length, bl = b.length
+  if (!al) return bl
+  if (!bl) return al
+  const d = Array.from({ length: al + 1 }, (_, i) => [i, ...Array(bl).fill(0)])
+  for (let j = 0; j <= bl; j++) d[0][j] = j
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[al][bl]
+}
+function wordsOf(text) {
+  return (text || '').toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean)
+}
+// 0 = no match; higher = better. fuzzy=false for long free text (description).
+function tokenScore(token, words, full, fuzzy) {
+  if (words.some(w => w === token)) return 3
+  if (words.some(w => w.startsWith(token))) return 2.5
+  if (token.length >= 4 && full.includes(token)) return 2
+  if (fuzzy && token.length >= 4) {
+    const maxSlips = token.length >= 8 ? 2 : 1
+    for (const w of words) {
+      const d = Math.min(editDistance(token, w), editDistance(token, w.slice(0, token.length)))
+      if (d <= maxSlips) return 1.5
+    }
+  }
+  return 0
+}
+function listingSearchScore(l, tokens) {
+  const catLabel = (CATEGORIES.find(c => c.id === l.category)?.label || '')
+  const title = (l.title || '').toLowerCase()
+  const tWords = wordsOf(title)
+  const cWords = wordsOf(catLabel)
+  const dLower = (l.description || '').toLowerCase()
+  const dWords = wordsOf(dLower)
+  let total = 0
+  for (const t of tokens) {
+    const inTitle = tokenScore(t, tWords, title, true) * 2
+    const inCat = tokenScore(t, cWords, catLabel.toLowerCase(), true)
+    const inDesc = tokenScore(t, dWords, dLower, false) * 0.5
+    const best = Math.max(inTitle, inCat, inDesc)
+    if (best === 0) return 0
+    total += best
+  }
+  return total
+}
+
 function categoryIcon(id) {
   return CATEGORIES.find(c => c.id === id)?.icon || 'package'
 }
@@ -860,11 +915,16 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
-  const filtered = listings.filter(l => {
-    const matchesCat = activeCat === 'all' || l.category === activeCat
-    const matchesSearch = l.title.toLowerCase().includes(search.toLowerCase())
-    return matchesCat && matchesSearch
-  })
+  const searchTokens = wordsOf(search)
+  let filtered = listings.filter(l => activeCat === 'all' || l.category === activeCat)
+  if (searchTokens.length > 0) {
+    // Best matches first; ties keep the original (newest-first) order.
+    filtered = filtered
+      .map((l, i) => ({ l, i, score: listingSearchScore(l, searchTokens) }))
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.i - b.i)
+      .map(x => x.l)
+  }
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
