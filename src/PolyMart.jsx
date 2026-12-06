@@ -1699,6 +1699,21 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <Icon name={categoryIcon(l.category)} size={28} color="var(--app-accent)" />
                       </div>
                     </motion.div>
+                    {/* Photo count: only on listings with more than one picture */}
+                    {getListingImages(l).length > 1 && (
+                      <div style={{
+                        position: 'absolute', top: '8px', right: '8px', pointerEvents: 'none',
+                        display: 'flex', alignItems: 'center', gap: '4px',
+                        padding: '3px 8px', borderRadius: '999px', background: 'rgba(15,10,30,0.62)',
+                        color: '#fff', fontSize: '10.5px', fontWeight: 700, lineHeight: 1.2,
+                        backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
+                      }}>
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="6" width="14" height="14" rx="2.5" /><path d="M7 3h12a2 2 0 0 1 2 2v12" />
+                        </svg>
+                        {getListingImages(l).length}
+                      </div>
+                    )}
                     {/* Region tag: only on listings from other campuses */}
                     {l.region && l.region !== myRegion && (
                       <div style={{ position: 'absolute', top: '8px', left: '8px', pointerEvents: 'none' }}>
