@@ -222,7 +222,7 @@ function ListingCardSkeleton({ height = 170 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
-      <div style={{ padding: '8px 10px' }}>
+      <div style={{ padding: '8px 9px' }}>
         <div style={{ width: '45%', height: '14px', borderRadius: '6px', marginBottom: '6px', ...shimmerBg }} />
         <div style={{ width: '75%', height: '12px', borderRadius: '6px', ...shimmerBg }} />
       </div>
@@ -1523,7 +1523,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search PolyMart..."
+              placeholder="Search items..."
               style={{
                 flex: '0 0 65%', width: '65%', padding: '11px 14px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
@@ -1705,18 +1705,22 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '6px 10px 7px', lineHeight: 1.2 }}>
-                      <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', lineHeight: 1.2 }}>
-                        ${Number(l.price).toFixed(2)}
+                    <div style={{ padding: '6px 9px 7px', lineHeight: 1.2 }}>
+                      {/* Price left, age right: one line instead of two */}
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '6px' }}>
+                        <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', whiteSpace: 'nowrap' }}>
+                          ${Number(l.price).toFixed(2)}
+                        </span>
+                        <span style={{ fontSize: '10px', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {timeAgo(l.created_at)}
+                        </span>
                       </div>
+                      {/* One line only; long names end in … */}
                       <div style={{
-                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '0px', lineHeight: 1.25,
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '1px',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left',
                       }}>
                         {l.title}
-                      </div>
-                      <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '1px', lineHeight: 1.2 }}>
-                        {timeAgo(l.created_at)}
                       </div>
                     </div>
                   </div>
