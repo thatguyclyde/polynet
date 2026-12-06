@@ -1523,7 +1523,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search PolyMart..."
+              placeholder="Search items..."
               style={{
                 flex: '0 0 65%', width: '65%', padding: '11px 14px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
