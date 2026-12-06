@@ -222,8 +222,8 @@ function ListingCardSkeleton({ height = 170 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
-      <div style={{ padding: '10px' }}>
-        <div style={{ width: '45%', height: '15px', borderRadius: '6px', marginBottom: '8px', ...shimmerBg }} />
+      <div style={{ padding: '8px 9px' }}>
+        <div style={{ width: '45%', height: '14px', borderRadius: '6px', marginBottom: '6px', ...shimmerBg }} />
         <div style={{ width: '75%', height: '12px', borderRadius: '6px', ...shimmerBg }} />
       </div>
     </div>
@@ -1699,24 +1699,43 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <Icon name={categoryIcon(l.category)} size={28} color="var(--app-accent)" />
                       </div>
                     </motion.div>
+                    {/* Photo count: only on listings with more than one picture */}
+                    {getListingImages(l).length > 1 && (
+                      <div style={{
+                        position: 'absolute', top: '8px', right: '8px', pointerEvents: 'none',
+                        display: 'flex', alignItems: 'center', gap: '4px',
+                        padding: '3px 8px', borderRadius: '999px', background: 'rgba(15,10,30,0.62)',
+                        color: '#fff', fontSize: '10.5px', fontWeight: 700, lineHeight: 1.2,
+                        backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
+                      }}>
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="6" width="14" height="14" rx="2.5" /><path d="M7 3h12a2 2 0 0 1 2 2v12" />
+                        </svg>
+                        {getListingImages(l).length}
+                      </div>
+                    )}
                     {/* Region tag: only on listings from other campuses */}
                     {l.region && l.region !== myRegion && (
                       <div style={{ position: 'absolute', top: '8px', left: '8px', pointerEvents: 'none' }}>
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '8px 10px 9px' }}>
-                      <div style={{ fontSize: '14.5px', fontWeight: 800, color: 'var(--app-accent)' }}>
-                        ${Number(l.price).toFixed(2)}
+                    <div style={{ padding: '6px 9px 7px', lineHeight: 1.2 }}>
+                      {/* Price left, age right: one line instead of two */}
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '6px' }}>
+                        <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', whiteSpace: 'nowrap' }}>
+                          ${Number(l.price).toFixed(2)}
+                        </span>
+                        <span style={{ fontSize: '10px', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {timeAgo(l.created_at)}
+                        </span>
                       </div>
+                      {/* One line only; long names end in … */}
                       <div style={{
                         fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '1px',
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left',
                       }}>
                         {l.title}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                        {timeAgo(l.created_at)}
                       </div>
                     </div>
                   </div>
