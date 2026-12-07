@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
@@ -122,6 +122,61 @@ const CATEGORIES = [
   { id: 'services',    label: 'Services',    icon: 'wrench' },
   { id: 'other',       label: 'Other',       icon: 'package' },
 ]
+
+// ── Typo-tolerant listing search ───────────────────────────────────────
+// Every typed word must match the listing's title, category or description.
+// Matches: word starts with it, contains it (4+ letters), or is a close
+// misspelling (1 slip for 4–7 letters, 2 for 8+). Words in any order.
+function editDistance(a, b) {
+  const al = a.length, bl = b.length
+  if (!al) return bl
+  if (!bl) return al
+  const d = Array.from({ length: al + 1 }, (_, i) => [i, ...Array(bl).fill(0)])
+  for (let j = 0; j <= bl; j++) d[0][j] = j
+  for (let i = 1; i <= al; i++) {
+    for (let j = 1; j <= bl; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+    }
+  }
+  return d[al][bl]
+}
+function wordsOf(text) {
+  return (text || '').toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean)
+}
+// 0 = no match; higher = better. fuzzy=false for long free text (description).
+function tokenScore(token, words, full, fuzzy) {
+  if (words.some(w => w === token)) return 3
+  if (words.some(w => w.startsWith(token))) return 2.5
+  if (token.length >= 4 && full.includes(token)) return 2
+  if (fuzzy && token.length >= 4) {
+    const maxSlips = token.length >= 8 ? 2 : 1
+    for (const w of words) {
+      const d = Math.min(editDistance(token, w), editDistance(token, w.slice(0, token.length)))
+      if (d <= maxSlips) return 1.5
+    }
+  }
+  return 0
+}
+function listingSearchScore(l, tokens) {
+  const catLabel = (CATEGORIES.find(c => c.id === l.category)?.label || '')
+  const title = (l.title || '').toLowerCase()
+  const tWords = wordsOf(title)
+  const cWords = wordsOf(catLabel)
+  const dLower = (l.description || '').toLowerCase()
+  const dWords = wordsOf(dLower)
+  let total = 0
+  for (const t of tokens) {
+    const inTitle = tokenScore(t, tWords, title, true) * 2
+    const inCat = tokenScore(t, cWords, catLabel.toLowerCase(), true)
+    const inDesc = tokenScore(t, dWords, dLower, false) * 0.5
+    const best = Math.max(inTitle, inCat, inDesc)
+    if (best === 0) return 0
+    total += best
+  }
+  return total
+}
 
 function categoryIcon(id) {
   return CATEGORIES.find(c => c.id === id)?.icon || 'package'
@@ -898,11 +953,29 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     pressTimer.current = null
   }
 
+  // Remember how far the list was scrolled when a listing opens, and put it
+  // back exactly there when the listing closes (the list is rebuilt on close,
+  // so it would otherwise start at the top).
+  const listScrollRef = useRef(null)
+  const savedListScroll = useRef(0)
+
+  useLayoutEffect(() => {
+    if (selectedListing) return
+    const y = savedListScroll.current
+    if (!y) return
+    const apply = () => { if (listScrollRef.current) listScrollRef.current.scrollTop = y }
+    apply()
+    const r1 = requestAnimationFrame(apply)
+    const r2 = setTimeout(apply, 120)
+    return () => { cancelAnimationFrame(r1); clearTimeout(r2) }
+  }, [selectedListing])
+
   function handleCardClick(listing) {
     if (longPressTriggered.current) {
       longPressTriggered.current = false
       return
     }
+    savedListScroll.current = listScrollRef.current?.scrollTop || 0
     setSelectedListing(listing)
   }
 
@@ -933,11 +1006,16 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
-  const filtered = listings.filter(l => {
-    const matchesCat = activeCat === 'all' || l.category === activeCat
-    const matchesSearch = l.title.toLowerCase().includes(search.toLowerCase())
-    return matchesCat && matchesSearch
-  })
+  const searchTokens = wordsOf(search)
+  let filtered = listings.filter(l => activeCat === 'all' || l.category === activeCat)
+  if (searchTokens.length > 0) {
+    // Best matches first; ties keep the original (newest-first) order.
+    filtered = filtered
+      .map((l, i) => ({ l, i, score: listingSearchScore(l, searchTokens) }))
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.i - b.i)
+      .map(x => x.l)
+  }
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1571,7 +1649,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           for the now-fixed header above it. Header/search/filters above
           this point always render for real — only the section below swaps
           between skeleton cards and actual listings. */}
-      <div className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: listingsAreaBg }}>
+      <div ref={listScrollRef} className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: listingsAreaBg }}>
 
         <div style={{ padding: '12px 20px 4px' }}>
           {/* Search bar (65%) + My Listings button (remaining 35%) — the
@@ -1581,7 +1659,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search PolyMart..."
+              placeholder="Search items..."
               style={{
                 flex: '0 0 65%', width: '65%', padding: '11px 14px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
@@ -1757,6 +1835,21 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                         <Icon name={categoryIcon(l.category)} size={28} color="var(--app-accent)" />
                       </div>
                     </motion.div>
+                    {/* Photo count: only on listings with more than one picture */}
+                    {getListingImages(l).length > 1 && (
+                      <div style={{
+                        position: 'absolute', top: '8px', right: '8px', pointerEvents: 'none',
+                        display: 'flex', alignItems: 'center', gap: '4px',
+                        padding: '3px 8px', borderRadius: '999px', background: 'rgba(15,10,30,0.62)',
+                        color: '#fff', fontSize: '10.5px', fontWeight: 700, lineHeight: 1.2,
+                        backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
+                      }}>
+                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="3" y="6" width="14" height="14" rx="2.5" /><path d="M7 3h12a2 2 0 0 1 2 2v12" />
+                        </svg>
+                        {getListingImages(l).length}
+                      </div>
+                    )}
                     {/* Region tag: only on listings from other campuses */}
                     {l.region && l.region !== myRegion && (
                       <div style={{ position: 'absolute', top: '8px', left: '8px', pointerEvents: 'none' }}>
