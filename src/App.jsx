@@ -12,6 +12,8 @@ import TermsScreen from './TermsScreen'
 import ResetPasswordScreen from './ResetPasswordScreen'
 import useBackClose from './UseBackClose'
 import InstallPrompt from './InstallPrompt'
+import ConfirmEmailScreen from './ConfirmEmailScreen'
+import { savePendingSignup, readPendingSignup, clearPendingSignup } from './pendingSignup'
 import React, { Suspense, lazy } from 'react'
 
 const Feed = lazy(() => import('./Feed'))
@@ -42,39 +44,6 @@ function ComingSoonDots() {
           }} />
         ))}
       </div>
-      <style>{`
-        @keyframes dotPulse {
-          0%, 100% { opacity: 0.2; transform: scale(0.8); }
-          50% { opacity: 1; transform: scale(1.2); }
-        }
-      `}</style>
-    </div>
-  )
-}
-
-// Shown while re-checking session after the person returns to the tab
-// following an email-confirmation tap — distinct from the generic
-// ComingSoonDots so it's clear something specific ("finishing up") is
-// happening, not just a normal app boot.
-function LoggingInScreen() {
-  return (
-    <div style={{
-      minHeight: '100vh', display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center', gap: '16px',
-      background: 'var(--page-bg)',
-    }}>
-      <div style={{ display: 'flex', gap: '10px' }}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} style={{
-            width: '10px', height: '10px', borderRadius: '50%',
-            background: '#7C3AED',
-            animation: `dotPulse 1.2s ease-in-out ${i * 0.2}s infinite`,
-          }} />
-        ))}
-      </div>
-      <p style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-muted)', margin: 0 }}>
-        Finishing up…
-      </p>
       <style>{`
         @keyframes dotPulse {
           0%, 100% { opacity: 0.2; transform: scale(0.8); }
@@ -153,8 +122,6 @@ function notificationText(n) {
   }
   return n.content
 }
-
-const AWAITING_CONFIRMATION_KEY = 'polynet_awaiting_confirmation'
 
 function App() {
   // Show the splash only once per browser-tab session, so reloading the page
@@ -258,19 +225,12 @@ function App() {
     return () => vv.removeEventListener('resize', handleViewportChange)
   }, [])
 
-  // True if a signup just happened and we're waiting on the person to tap
-  // the confirmation link in their email. Persisted to sessionStorage so it
-  // survives them switching away to their email app and back to this tab.
-  const [awaitingConfirmation, setAwaitingConfirmation] = useState(() => {
-    try {
-      return sessionStorage.getItem(AWAITING_CONFIRMATION_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
-  // True only while actively re-checking for a session after the tab
-  // becomes visible again post-confirmation — drives the "Finishing up…" screen.
-  const [confirmingOnReturn, setConfirmingOnReturn] = useState(false)
+  // After signup the person leaves to confirm their email. When they come back
+  // (or reopen the app) with no session, we show "Have you confirmed your
+  // email?" with a Log In button, instead of making them start over.
+  const [pendingSignup, setPendingSignup] = useState(() => readPendingSignup())
+  const [confirmScreenOpen, setConfirmScreenOpen] = useState(() => !!readPendingSignup())
+  const [authStartView, setAuthStartView] = useState('login')
 
   const checkUserProfile = async (userSession) => {
     if (!userSession) {
@@ -346,6 +306,11 @@ function App() {
       }
 
       if (newSession) {
+        // Signed in (so any email confirmation is finished): forget the
+        // pending signup and its saved password.
+        clearPendingSignup()
+        setPendingSignup(null)
+        setConfirmScreenOpen(false)
         // A session just appeared (fresh login, or the initial mount fire).
         // Re-gate rendering behind the loading screen until we actually know
         // the real onboarding status — otherwise a stale `onboarded` value
@@ -457,63 +422,39 @@ function App() {
     setRetrying(false)
   }
 
-  // Called by AuthScreen right after a successful signUp() — persists the
-  // "waiting on email confirmation" flag so it survives the person
-  // switching to their email app and back to this tab.
-  function handleAwaitingConfirmation() {
-    try {
-      sessionStorage.setItem(AWAITING_CONFIRMATION_KEY, '1')
-    } catch {}
-    setAwaitingConfirmation(true)
+  // Called by AuthScreen right after a successful signUp(): remember the
+  // signup so coming back later can offer a one-tap Log In.
+  async function handleAwaitingConfirmation(creds) {
+    if (!creds?.email) return
+    // With email confirmation switched off, signUp already signed them in.
+    const { data: { session: existing } } = await supabase.auth.getSession()
+    if (existing) return
+    savePendingSignup(creds.email, creds.password)
+    setPendingSignup(readPendingSignup())
   }
 
-  // Polls briefly for a session once the tab becomes visible again while
-  // we're expecting an email confirmation. If confirmation already fully
-  // processed, the very first check usually finds it — reading as an
-  // effectively silent, near-instant proceed. If it's still processing,
-  // "Finishing up…" stays up while this keeps retrying, up to ~12s, before
-  // quietly giving up and leaving the person on the auth screen.
-  async function recheckSessionOnReturn() {
-    setConfirmingOnReturn(true)
-    const maxAttempts = 8
-    const intervalMs = 1500
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      try {
-        const { data: { session: freshSession } } = await supabase.auth.getSession()
-        if (freshSession) {
-          setSession(freshSession)
-          await checkUserProfile(freshSession)
-          try {
-            sessionStorage.removeItem(AWAITING_CONFIRMATION_KEY)
-          } catch {}
-          setAwaitingConfirmation(false)
-          setConfirmingOnReturn(false)
-          return
-        }
-      } catch (err) {
-        console.error('Error rechecking session on return:', err)
-      }
-      if (attempt < maxAttempts - 1) {
-        await new Promise(resolve => setTimeout(resolve, intervalMs))
-      }
-    }
-
-    // Gave up — confirmation still hasn't landed. Drop back to the auth
-    // screen quietly; the flag stays set so this runs again next time they
-    // return to the tab.
-    setConfirmingOnReturn(false)
-  }
-
+  // Coming back to the app (e.g. from their email app) while a signup is
+  // still pending and nobody is signed in: show the confirm screen.
   useEffect(() => {
     function handleVisibility() {
-      if (document.visibilityState === 'visible' && awaitingConfirmation) {
-        recheckSessionOnReturn()
+      if (document.visibilityState !== 'visible' || session) return
+      const p = readPendingSignup()
+      if (p) {
+        setPendingSignup(p)
+        setConfirmScreenOpen(true)
       }
     }
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [awaitingConfirmation])
+  }, [session])
+
+  // "Use a different email": drop the pending signup and go to Create Account.
+  function handleStartOver() {
+    clearPendingSignup()
+    setPendingSignup(null)
+    setConfirmScreenOpen(false)
+    setAuthStartView('signup')
+  }
 
   // Persists "seen walkthrough" to the DB before letting the person into the
   // app proper — so a refresh mid-flow never causes it to re-show or get
@@ -697,7 +638,6 @@ function App() {
     />
   )
   if (checking) return <ComingSoonDots />
-  if (confirmingOnReturn) return <LoggingInScreen />
   if (networkError) return <NetworkErrorScreen onRetry={handleRetry} retrying={retrying} />
 
   // Takes priority over everything below, including onboarding — a person
@@ -734,7 +674,10 @@ function App() {
   }
 
   if (!session) {
-    return <AuthScreen onSignUpSuccess={handleAwaitingConfirmation} />
+    if (confirmScreenOpen && pendingSignup) {
+      return <ConfirmEmailScreen pending={pendingSignup} onStartOver={handleStartOver} />
+    }
+    return <AuthScreen key={authStartView} initialView={authStartView} onSignUpSuccess={handleAwaitingConfirmation} />
   }
 
   if (session && onboarded === true && termsAccepted && hasSeenWalkthrough) {
