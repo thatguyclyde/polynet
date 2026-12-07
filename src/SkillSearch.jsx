@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
@@ -246,6 +246,9 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const [loadError, setLoadError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const scrollRef = useRef(null)
+  // Where the skills grid was scrolled to when a skill was opened, so going
+  // back puts it right there instead of at the top.
+  const savedScrollRef = useRef(0)
 
   // One-time tip the first time this person opens Skills.
   const tipKey = `polynet_skills_tip_seen:${session.user.id}`
@@ -365,11 +368,34 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     [browseSkills, activeCat]
   )
 
+  // Every way of starting a search (tapping a card, typing) goes through
+  // here, so the grid's scroll position is remembered either way.
+  function updateQuery(next) {
+    if (!query.trim() && next.trim() && scrollRef.current) {
+      savedScrollRef.current = scrollRef.current.scrollTop
+    }
+    setQuery(next)
+  }
+
   function openSkill(name) {
+    updateQuery(name)
     // Start the results at the top, so the entrance animation is seen in full.
     scrollRef.current?.scrollTo({ top: 0 })
-    setQuery(name)
   }
+
+  // Back to the grid: return to the spot it was left at. Tried a few times
+  // because the grid's height settles for a moment as it fades back in.
+  useLayoutEffect(() => {
+    if (trimmed) return
+    const target = savedScrollRef.current
+    savedScrollRef.current = 0
+    if (!target) return
+    const restore = () => { if (scrollRef.current) scrollRef.current.scrollTop = target }
+    restore()
+    requestAnimationFrame(() => { restore(); requestAnimationFrame(restore) })
+    const timers = [80, 220].map(ms => setTimeout(restore, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [trimmed === ''])
 
   function retryLoad() {
     setLoadError(false)
@@ -472,7 +498,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
           </div>
           <input
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => updateQuery(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
             aria-label="Search skills"
             autoComplete="off"
