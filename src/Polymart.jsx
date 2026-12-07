@@ -74,6 +74,16 @@ function compressImage(file, maxWidth = 900, quality = 0.72) {
 // the source of truth and updates automatically as files are added/removed.
 const MAX_STORAGE_BYTES_PER_USER = 20 * 1024 * 1024 // 20MB
 
+// Listings reported by 3 different people are hidden (marketplace_listings.hidden)
+// until the founder reviews them. If the column hasn't been added yet, carry on without it.
+// The founder can delete any listing, whoever posted it.
+const FOUNDER_EMAIL = 'clydechiruka4@gmail.com'
+
+let hiddenColumnOk = true
+const isHiddenColumnError = (e) => !!e && /hidden/i.test(e.message || '')
+const listingFields = () =>
+  `id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, ${hiddenColumnOk ? 'hidden, ' : ''}profiles(full_name, department, avatar_url, is_admin, admin_title)`
+
 async function checkStorageQuota(userId) {
   const { data, error } = await supabase
     .from('storage_usage')
@@ -112,61 +122,6 @@ const CATEGORIES = [
   { id: 'services',    label: 'Services',    icon: 'wrench' },
   { id: 'other',       label: 'Other',       icon: 'package' },
 ]
-
-// ── Typo-tolerant listing search ───────────────────────────────────────
-// Every typed word must match the listing's title, category or description.
-// Matches: word starts with it, contains it (4+ letters), or is a close
-// misspelling (1 slip for 4–7 letters, 2 for 8+). Words in any order.
-function editDistance(a, b) {
-  const al = a.length, bl = b.length
-  if (!al) return bl
-  if (!bl) return al
-  const d = Array.from({ length: al + 1 }, (_, i) => [i, ...Array(bl).fill(0)])
-  for (let j = 0; j <= bl; j++) d[0][j] = j
-  for (let i = 1; i <= al; i++) {
-    for (let j = 1; j <= bl; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
-    }
-  }
-  return d[al][bl]
-}
-function wordsOf(text) {
-  return (text || '').toLowerCase().split(/[^a-z0-9+#]+/).filter(Boolean)
-}
-// 0 = no match; higher = better. fuzzy=false for long free text (description).
-function tokenScore(token, words, full, fuzzy) {
-  if (words.some(w => w === token)) return 3
-  if (words.some(w => w.startsWith(token))) return 2.5
-  if (token.length >= 4 && full.includes(token)) return 2
-  if (fuzzy && token.length >= 4) {
-    const maxSlips = token.length >= 8 ? 2 : 1
-    for (const w of words) {
-      const d = Math.min(editDistance(token, w), editDistance(token, w.slice(0, token.length)))
-      if (d <= maxSlips) return 1.5
-    }
-  }
-  return 0
-}
-function listingSearchScore(l, tokens) {
-  const catLabel = (CATEGORIES.find(c => c.id === l.category)?.label || '')
-  const title = (l.title || '').toLowerCase()
-  const tWords = wordsOf(title)
-  const cWords = wordsOf(catLabel)
-  const dLower = (l.description || '').toLowerCase()
-  const dWords = wordsOf(dLower)
-  let total = 0
-  for (const t of tokens) {
-    const inTitle = tokenScore(t, tWords, title, true) * 2
-    const inCat = tokenScore(t, cWords, catLabel.toLowerCase(), true)
-    const inDesc = tokenScore(t, dWords, dLower, false) * 0.5
-    const best = Math.max(inTitle, inCat, inDesc)
-    if (best === 0) return 0
-    total += best
-  }
-  return total
-}
 
 function categoryIcon(id) {
   return CATEGORIES.find(c => c.id === id)?.icon || 'package'
@@ -218,12 +173,12 @@ const shimmerBg = { ...feedShimmer }
 
 // Mimics one listing card (image + price + title lines) — used both for
 // the main grid's initial load and My Listings' sheet.
-function ListingCardSkeleton({ height = 170 }) {
+function ListingCardSkeleton({ height = 120 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
-      <div style={{ padding: '8px 9px' }}>
-        <div style={{ width: '45%', height: '14px', borderRadius: '6px', marginBottom: '6px', ...shimmerBg }} />
+      <div style={{ padding: '10px' }}>
+        <div style={{ width: '45%', height: '15px', borderRadius: '6px', marginBottom: '8px', ...shimmerBg }} />
         <div style={{ width: '75%', height: '12px', borderRadius: '6px', ...shimmerBg }} />
       </div>
     </div>
@@ -235,7 +190,7 @@ function ListingCardSkeleton({ height = 170 }) {
 // time; only this section swaps out while listings are loading.
 function ListingsGridSkeleton() {
   return (
-    <div style={{ padding: '10px 12px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px' }}>
+    <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px' }}>
       <SkeletonShimmerStyle />
       {[0, 1, 2, 3, 4, 5].map(i => <ListingCardSkeleton key={i} />)}
     </div>
@@ -561,7 +516,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
   )
 }
 
-function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
+function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId, onOpenListingHandled }) {
   const { isDark } = useTheme()
   // Last-seen listings survive switching tabs (see screenCache.js): coming
   // back shows them instantly and only refreshes if they're over 30s old.
@@ -588,6 +543,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
   const [selectedListing, setSelectedListing] = useState(null)
   const [showMyListings, setShowMyListings] = useState(false)
   const [openingChat, setOpeningChat] = useState(false)
+  const isFounder = session.user.email === FOUNDER_EMAIL
+  const [confirmDeleteListing, setConfirmDeleteListing] = useState(false)
+  const [deleteFailedNotice, setDeleteFailedNotice] = useState(false)
+  useBackClose(confirmDeleteListing, () => setConfirmDeleteListing(false), 'mart-confirm-delete-listing')
+  useBackClose(deleteFailedNotice, () => setDeleteFailedNotice(false), 'mart-delete-failed')
 
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
@@ -672,6 +632,40 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     return () => onListingOpenChange?.(false)
   }, [selectedListing, showComposer])
 
+  // The founder tapped View on a report: fetch that one listing (it may be
+  // from another campus, or already sold) and open its detail view.
+  const [unavailableNotice, setUnavailableNotice] = useState(false)
+  useBackClose(unavailableNotice, () => setUnavailableNotice(false), 'mart-unavailable')
+  useEffect(() => {
+    if (!openListingId) return
+    let cancelled = false
+    ;(async () => {
+      // Opens any listing, hidden or not, so it can be reviewed.
+      let { data, error } = await supabase
+        .from('marketplace_listings')
+        .select(listingFields())
+        .eq('id', openListingId)
+        .maybeSingle()
+      if (error && hiddenColumnOk && isHiddenColumnError(error)) {
+        hiddenColumnOk = false
+        ;({ data, error } = await supabase
+          .from('marketplace_listings')
+          .select(listingFields())
+          .eq('id', openListingId)
+          .maybeSingle())
+      }
+      if (cancelled) return
+      onOpenListingHandled?.()
+      if (error || !data) {
+        if (error) console.error('Error opening reported listing:', error.message)
+        setUnavailableNotice(true)
+        return
+      }
+      setSelectedListing(data)
+    })()
+    return () => { cancelled = true }
+  }, [openListingId])
+
   // Reset the carousel/viewer whenever a different listing is opened.
   useEffect(() => {
     setImageIndex(0)
@@ -683,15 +677,18 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     if (showLoading) setLoading(true)
     let query = supabase
       .from('marketplace_listings')
-      .select('id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, profiles(full_name, department, avatar_url, is_admin, admin_title)')
+      .select(listingFields())
       .eq('sold', false)
       .order('created_at', { ascending: false })
+    // Listings hidden after being reported are out of view until reviewed.
+    if (hiddenColumnOk) query = query.eq('hidden', false)
     if (scope === 'all') {
       // Everything visible: my own campus plus whatever other campuses shared.
       if (myRegion) query = query.or(`shared_all.eq.true,region.eq."${myRegion}"`)
       else query = query.eq('shared_all', true)
     } else if (myRegion) query = query.eq('region', myRegion)
     const { data, error } = await query
+    if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchListings(showLoading) }
     if (error) console.error('Fetch error:', error.message)
     if (data) {
       cacheSet(keyListings(fetchScope), data)
@@ -808,6 +805,27 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
     setErrorMsg('')
   }
 
+  // Founder only: permanently deletes the open listing and its photos.
+  async function performDeleteListing() {
+    const l = selectedListing
+    setConfirmDeleteListing(false)
+    if (!l) return
+    const imageUrls = getListingImages(l)
+    const { data: deleted, error } = await supabase.from('marketplace_listings').delete().eq('id', l.id).select('id')
+    if (error || !deleted || deleted.length === 0) {
+      if (error) console.error('Error deleting listing:', error.message)
+      setDeleteFailedNotice(true)
+      return
+    }
+    const paths = imageUrls.map(url => extractStoragePath(url, 'marketplace-images')).filter(Boolean)
+    if (paths.length > 0) {
+      supabase.storage.from('marketplace-images').remove(paths).then(({ error: removeErr }) => {
+        if (removeErr) console.error('Error removing listing images from storage:', removeErr.message)
+      })
+    }
+    handleListingSold(l.id) // takes it out of the list and closes the detail view
+  }
+
   function handleListingSold(listingId) {
     setListings(prev => prev.filter(l => l.id !== listingId))
     if (selectedListing?.id === listingId) setSelectedListing(null)
@@ -915,16 +933,11 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
 
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
-  const searchTokens = wordsOf(search)
-  let filtered = listings.filter(l => activeCat === 'all' || l.category === activeCat)
-  if (searchTokens.length > 0) {
-    // Best matches first; ties keep the original (newest-first) order.
-    filtered = filtered
-      .map((l, i) => ({ l, i, score: listingSearchScore(l, searchTokens) }))
-      .filter(x => x.score > 0)
-      .sort((a, b) => b.score - a.score || a.i - b.i)
-      .map(x => x.l)
-  }
+  const filtered = listings.filter(l => {
+    const matchesCat = activeCat === 'all' || l.category === activeCat
+    const matchesSearch = l.title.toLowerCase().includes(search.toLowerCase())
+    return matchesCat && matchesSearch
+  })
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -956,6 +969,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             Back
           </div>
         </div>
+
+        {l.hidden && (
+          <div style={{
+            padding: '9px 20px', background: 'rgba(239,68,68,0.12)', color: '#EF4444',
+            fontSize: '12.5px', fontWeight: 700, textAlign: 'center',
+          }}>
+            Hidden from viewers until you review it
+          </div>
+        )}
 
         {/* Shared layoutId with the grid thumbnail below — this is what
             drives the zoom-in transition from card to full detail view.
@@ -1080,6 +1102,19 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             <Icon name="comment" size={17} color="#fff" />
             {openingChat ? 'Opening chat...' : 'Message Seller'}
           </button>
+
+          {isFounder && (
+            <button
+              onClick={() => setConfirmDeleteListing(true)}
+              style={{
+                width: '100%', marginTop: '10px', padding: '13px', borderRadius: '14px',
+                border: '1.5px solid #EF4444', background: 'transparent', color: '#EF4444',
+                fontWeight: 700, fontSize: '14px', cursor: 'pointer',
+              }}
+            >
+              Delete listing (admin)
+            </button>
+          )}
         </motion.div>
 
         {/* Fullscreen maximized image viewer */}
@@ -1153,6 +1188,29 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             onMessage={handleMessageFromProfile}
           />
         )}
+
+        <AnimatePresence>
+          {confirmDeleteListing && (
+            <ConfirmSheet
+              title="Delete this listing?"
+              body="This permanently deletes the listing and its photos for everyone. This can't be undone."
+              confirmLabel="Delete Listing"
+              danger
+              onConfirm={performDeleteListing}
+              onCancel={() => setConfirmDeleteListing(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {deleteFailedNotice && (
+            <InfoSheet
+              title="Couldn't delete"
+              body="That listing couldn't be deleted. You may not have permission yet."
+              onClose={() => setDeleteFailedNotice(false)}
+            />
+          )}
+        </AnimatePresence>
       </div>
     )
   }
@@ -1523,7 +1581,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search items..."
+              placeholder="Search PolyMart..."
               style={{
                 flex: '0 0 65%', width: '65%', padding: '11px 14px', borderRadius: '12px',
                 border: '1.5px solid var(--app-border)', background: 'var(--input-bg)',
@@ -1652,8 +1710,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             )}
 
             <div style={{
-              padding: '10px 12px 16px', display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px',
+              padding: '16px 20px', display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px',
             }}>
               {filtered.map(l => {
                 const thumb = getListingImages(l)[0]
@@ -1678,7 +1736,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                   >
                     {/* Shared layoutId with the detail page's hero image — this
                         drives the zoom-in transition on tap. */}
-                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '1 / 1', overflow: 'hidden' }}>
+                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', overflow: 'hidden' }}>
                       {thumb ? (
                         <img
                           src={thumb}
@@ -1699,43 +1757,24 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
                         <Icon name={categoryIcon(l.category)} size={28} color="var(--app-accent)" />
                       </div>
                     </motion.div>
-                    {/* Photo count: only on listings with more than one picture */}
-                    {getListingImages(l).length > 1 && (
-                      <div style={{
-                        position: 'absolute', top: '8px', right: '8px', pointerEvents: 'none',
-                        display: 'flex', alignItems: 'center', gap: '4px',
-                        padding: '3px 8px', borderRadius: '999px', background: 'rgba(15,10,30,0.62)',
-                        color: '#fff', fontSize: '10.5px', fontWeight: 700, lineHeight: 1.2,
-                        backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)',
-                      }}>
-                        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="3" y="6" width="14" height="14" rx="2.5" /><path d="M7 3h12a2 2 0 0 1 2 2v12" />
-                        </svg>
-                        {getListingImages(l).length}
-                      </div>
-                    )}
                     {/* Region tag: only on listings from other campuses */}
                     {l.region && l.region !== myRegion && (
                       <div style={{ position: 'absolute', top: '8px', left: '8px', pointerEvents: 'none' }}>
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '6px 9px 7px', lineHeight: 1.2 }}>
-                      {/* Price left, age right: one line instead of two */}
-                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '6px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', whiteSpace: 'nowrap' }}>
-                          ${Number(l.price).toFixed(2)}
-                        </span>
-                        <span style={{ fontSize: '10px', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                          {timeAgo(l.created_at)}
-                        </span>
+                    <div style={{ padding: '10px' }}>
+                      <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--app-accent)' }}>
+                        ${Number(l.price).toFixed(2)}
                       </div>
-                      {/* One line only; long names end in … */}
                       <div style={{
-                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '1px',
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left',
+                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '2px',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {l.title}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                        {timeAgo(l.created_at)}
                       </div>
                     </div>
                   </div>
@@ -1763,6 +1802,16 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange }) {
             title="Reported"
             body="Thank you for helping keep our community safe."
             onClose={() => setReportedNotice(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {unavailableNotice && (
+          <InfoSheet
+            title="Listing unavailable"
+            body="This listing isn't available. It may have been deleted."
+            onClose={() => setUnavailableNotice(false)}
           />
         )}
       </AnimatePresence>
