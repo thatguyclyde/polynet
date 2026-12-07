@@ -223,6 +223,90 @@ function ConfirmModal({ title, body, confirmLabel, danger, onConfirm, onCancel }
   )
 }
 
+// Asks for the account password before anything is deleted, so a stray tap
+// on "Delete Account" can never do it by accident.
+function DeleteAccountSheet({ onCancel, onConfirm }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleDelete() {
+    if (!password || busy) return
+    setBusy(true)
+    setError('')
+    const problem = await onConfirm(password) // returns null when it worked
+    if (problem) {
+      setError(problem)
+      setBusy(false)
+    }
+    // On success the app signs out and this screen goes away by itself.
+  }
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+      display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 200,
+    }} onClick={busy ? undefined : onCancel}>
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: 'var(--card-bg)', width: '100%', maxWidth: '420px',
+          borderRadius: '24px 24px 0 0', padding: '24px 20px 28px',
+          animation: 'slideUp 0.25s ease',
+        }}
+      >
+        <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '0 auto 18px' }} />
+        <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: 'var(--text-strong)', textAlign: 'center' }}>Delete your account?</h3>
+        <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.5 }}>
+          This permanently deletes your account, profile, posts, listings and chats. You won't be able to log in again with it. This can't be undone.
+        </p>
+
+        <label style={miniLabel}>Enter your password to confirm</label>
+        <input
+          type="password"
+          value={password}
+          onChange={e => { setPassword(e.target.value); setError('') }}
+          onKeyDown={e => { if (e.key === 'Enter') handleDelete() }}
+          autoComplete="current-password"
+          placeholder="Your password"
+          style={{ ...compactInput, marginBottom: error ? '8px' : '16px' }}
+        />
+        {error && <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '0 0 12px', fontWeight: 600 }}>{error}</p>}
+
+        <button
+          onClick={handleDelete}
+          disabled={!password || busy}
+          style={{
+            width: '100%', padding: '14px', borderRadius: '14px', border: 'none',
+            background: '#EF4444', color: '#fff', fontWeight: 700, fontSize: '14.5px',
+            cursor: !password || busy ? 'default' : 'pointer', marginBottom: '10px',
+            opacity: !password || busy ? 0.5 : 1,
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete Account'}
+        </button>
+        <button
+          onClick={onCancel}
+          disabled={busy}
+          style={{
+            width: '100%', padding: '14px', borderRadius: '14px',
+            border: '1px solid var(--app-border-soft)', background: 'transparent',
+            color: 'var(--text-strong)', fontWeight: 700, fontSize: '14.5px', cursor: 'pointer',
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+      <style>{`
+        @keyframes slideUp {
+          from { transform: translateY(100%); }
+          to { transform: translateY(0); }
+        }
+      `}</style>
+    </div>
+  )
+}
+
 function ContactSheet({ onClose }) {
   const message = 'Hi, I have a question about PolyNet.'
   return (
@@ -757,24 +841,43 @@ function Profile({ session, onBack, onOpenReportTarget }) {
     setConfirmModal('save')
   }
 
-  // Really deletes the account: the delete-account function (server side)
-  // removes the person's data and sign-in. Only once that succeeds do we sign
-  // out here, so a failure never looks like a successful deletion.
-  async function performDeleteAccount() {
-    if (deleting) return
-    setConfirmModal(null)
+  // Really deletes the account, but only after the password is checked.
+  // Returns null on success, or a sentence to show if something went wrong.
+  // The delete-account function (server side) removes the person's data and
+  // sign-in; only once that succeeds do we sign out here, so a failure never
+  // looks like a successful deletion.
+  async function performDeleteAccount(password) {
+    if (deleting) return 'Please wait…'
     setDeleting(true)
-    setMessage('')
+
+    const { error: authErr } = await supabase.auth.signInWithPassword({
+      email: session.user.email,
+      password,
+    })
+    if (authErr) {
+      setDeleting(false)
+      const msg = (authErr.message || '').toLowerCase()
+      const code = (authErr.code || '').toLowerCase()
+      if (msg.includes('failed to fetch') || msg.includes('network') || authErr.name === 'AuthRetryableFetchError') {
+        return 'No internet connection. Check your data or Wi-Fi and try again.'
+      }
+      if (code.includes('rate_limit') || msg.includes('rate limit') || msg.includes('too many')) {
+        return 'Too many attempts. Please wait a few minutes and try again.'
+      }
+      return 'Wrong password. Please try again.'
+    }
+
     const { error } = await supabase.functions.invoke('delete-account')
     if (error) {
       console.error('Error deleting account:', error.message)
       setDeleting(false)
-      setMessage("Couldn't delete your account. Check your connection and try again.")
-      return
+      return "Couldn't delete your account. Check your connection and try again."
     }
+
     // Their login no longer exists, so just clear this device's session.
     await supabase.auth.signOut({ scope: 'local' })
     setDeleting(false)
+    return null
   }
 
   function cancelEdit() {
@@ -1353,11 +1456,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       )}
 
       {confirmModal === 'delete' && (
-        <ConfirmModal
-          title="Delete your account?"
-          body="This permanently deletes your account, profile, posts, listings and chats. You won't be able to log in again with it. This can't be undone."
-          confirmLabel="Delete Account"
-          danger
+        <DeleteAccountSheet
           onConfirm={performDeleteAccount}
           onCancel={() => setConfirmModal(null)}
         />
