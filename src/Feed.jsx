@@ -32,8 +32,12 @@ const FILTER_OPTIONS = [
 // The labels are saved in a feed_posts.post_kind column (see post_kind.sql). If the
 // column hasn't been added yet, the app quietly carries on without labels.
 let kindColumnOk = true
+// Posts reported by 3 different people are hidden (feed_posts.hidden) until the
+// founder reviews them. If the column hasn't been added yet, carry on without it.
+let hiddenColumnOk = true
+const isHiddenColumnError = (e) => !!e && /hidden/i.test(e.message || '')
 const feedSelect = () => `
-  id, content, post_type, ${kindColumnOk ? 'post_kind, ' : ''}created_at, author_id, image_url, region, shared_all,
+  id, content, post_type, ${kindColumnOk ? 'post_kind, ' : ''}${hiddenColumnOk ? 'hidden, ' : ''}created_at, author_id, image_url, region, shared_all,
   profiles(full_name, department, avatar_url, is_admin, admin_title),
   likes:post_likes(count),
   comments:feed_comments(count)
@@ -89,6 +93,9 @@ function parsePostHash() {
 // gets the "my campus only / all campuses" switch on every kind of post. The
 // database (stamp_post_region) has the final say: if it doesn't allow a student's
 // share, the post stays on their campus and they are told so after posting.
+
+// The founder can delete any post, whoever wrote it.
+const FOUNDER_EMAIL = 'clydechiruka4@gmail.com'
 
 const LIKE_RED = '#ED4956'
 const BRAND_PURPLE = '#7C3AED'
@@ -514,6 +521,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
   // Last-seen data survives switching tabs (see screenCache.js), so coming
   // back to Home shows posts instantly and only refreshes if they're over 30s old.
   const uid = session.user.id
+  const isFounder = session.user.email === FOUNDER_EMAIL
   const keyProfile = `${uid}:feed:profile`
   const keyLikes = `${uid}:feed:likes`
   const keyPosts = (s) => `${uid}:feed:posts:${s}`
@@ -767,10 +775,13 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     } else if (myRegion) query = query.eq('region', myRegion)
     // Posts disappear after 7 days (admin posts never expire).
     query = query.or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    // Posts hidden after being reported are out of view until reviewed.
+    if (hiddenColumnOk) query = query.eq('hidden', false)
     // Category filter, done on the server so every category searches all posts, not just the latest 30.
     if (fetchKind !== 'all') query = query.eq('post_kind', fetchKind)
     const { data, error } = await query
     if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchPosts(showLoading) }
+    if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchPosts(showLoading) }
 
     if (error) console.error('Error fetching posts:', error.message)
 
@@ -812,9 +823,11 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .maybeSingle()
     if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchLinkedPost(id) }
+    if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchLinkedPost(id) }
 
-    // Same rule as the feed: other campuses' posts are only visible when shared.
-    const visible = data && (data.shared_all || !myRegion || data.region === myRegion)
+    // Same rule as the feed: other campuses' posts are only visible when shared,
+    // and hidden posts are not available. Admins (reviewing reports) can open any post.
+    const visible = data && (isAdmin || ((data.shared_all || !myRegion || data.region === myRegion) && !data.hidden))
     if (error || !visible) {
       finishLink()
       setLinkNotice("This post isn't available. It may have expired or been deleted.")
@@ -823,6 +836,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     setLikeCounts(prev => ({ ...prev, [data.id]: data.likes?.[0]?.count ?? 0 }))
     setCommentCounts(prev => ({ ...prev, [data.id]: data.comments?.[0]?.count ?? 0 }))
     setLinkedPost(data)
+    if (data.hidden) setLinkNotice('This post is hidden from viewers until you review it.')
   }
 
   function startFromStarter(starter) {
@@ -1052,12 +1066,15 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     setDeletePostId(null)
     if (!postId) return
 
-    const targetPost = posts.find(p => p.id === postId) || (viewingPost?.id === postId ? viewingPost : null)
+    const targetPost = posts.find(p => p.id === postId) || (viewingPost?.id === postId ? viewingPost : null) || (linkedPost?.id === postId ? linkedPost : null)
     const imageUrl = targetPost?.image_url || null
 
-    const { error } = await supabase.from('feed_posts').delete().eq('id', postId)
-    if (!error) {
+    // .select('id') lets us see whether a row was really deleted: a blocked
+    // delete returns no error but also no rows.
+    const { data: deleted, error } = await supabase.from('feed_posts').delete().eq('id', postId).select('id')
+    if (!error && deleted && deleted.length > 0) {
       setPosts(prev => prev.filter(p => p.id !== postId))
+      if (linkedPost?.id === postId) setLinkedPost(null)
       setOpenMenuId(null)
       if (viewingPost?.id === postId) setViewingPost(null)
 
@@ -1071,7 +1088,8 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
         })
       }
     } else {
-      console.error('Error deleting post:', error.message)
+      if (error) console.error('Error deleting post:', error.message)
+      setLinkNotice("Couldn't delete that post. You may not have permission.")
     }
   }
 
@@ -1420,13 +1438,13 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                             background: 'var(--card-bg)', borderRadius: '12px', border: '1px solid var(--app-border)',
                             boxShadow: '0 4px 16px rgba(0,0,0,0.12)', minWidth: '160px', overflow: 'hidden'
                           }}>
-                            {isOwnPost && (
+                            {(isOwnPost || isFounder) && (
                               <div
                                 onClick={() => { setOpenMenuId(null); setDeletePostId(post.id) }}
                                 style={{ padding: '12px 16px', fontSize: '13px', color: 'var(--danger)', cursor: 'pointer', display: 'flex', gap: '10px', alignItems: 'center', borderBottom: '1px solid var(--app-border-soft)' }}
                               >
                                 <Icon name="trash-2" size={14} />
-                                Delete
+                                {isOwnPost ? 'Delete' : 'Delete (admin)'}
                               </div>
                             )}
                             {post.image_url && (
@@ -1459,6 +1477,17 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                     </div>
                   </div>
                 </div>
+
+                {post.hidden && (
+                  <div style={{ margin: '0 16px 6px', display: 'flex' }}>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: '999px', fontSize: '10.5px', fontWeight: 800,
+                      background: 'rgba(239,68,68,0.12)', color: '#EF4444',
+                    }}>
+                      Hidden from viewers · pending review
+                    </span>
+                  </div>
+                )}
 
                 {POST_KINDS[post.post_kind] && (
                   <div style={{ margin: '0 16px 6px', display: 'flex' }}>
@@ -1996,13 +2025,13 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                           transformOrigin: 'top right',
                         }}
                       >
-                        {viewingPost.author_id === session.user.id && (
+                        {(viewingPost.author_id === session.user.id || isFounder) && (
                           <div
                             onClick={() => { setOpenMenuId(null); setDeletePostId(viewingPost.id) }}
                             style={{ padding: '12px 16px', fontSize: '13px', color: 'var(--danger)', cursor: 'pointer', display: 'flex', gap: '10px', alignItems: 'center', borderBottom: '1px solid var(--app-border-soft)' }}
                           >
                             <Icon name="trash-2" size={14} />
-                            Delete
+                            {viewingPost.author_id === session.user.id ? 'Delete' : 'Delete (admin)'}
                           </div>
                         )}
                         {viewingPost.image_url && (
