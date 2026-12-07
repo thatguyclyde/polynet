@@ -563,6 +563,9 @@ function Profile({ session, onBack, onOpenReportTarget }) {
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [avatarFile, setAvatarFile] = useState(null)
   const [avatarPreview, setAvatarPreview] = useState(null)
+  // True when the person tapped "Remove photo" and hasn't saved yet.
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [skills, setSkills] = useState([])
   const [skillSearch, setSkillSearch] = useState('')
   const [showSkillList, setShowSkillList] = useState(false)
@@ -651,6 +654,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       const compressed = await compressImage(file)
       setAvatarFile(compressed)
       setAvatarPreview(URL.createObjectURL(compressed))
+      setAvatarRemoved(false)
     } catch (err) {
       setMessage('Could not process that image. Try a different one.')
     }
@@ -686,6 +690,14 @@ function Profile({ session, onBack, onOpenReportTarget }) {
     setConfirmModal(null)
 
     let newAvatarUrl = avatarUrl
+
+    // "Remove photo" was tapped (and no new photo picked): clear it and tidy
+    // up the stored file so it doesn't sit in storage unused.
+    if (avatarRemoved && !avatarFile) {
+      newAvatarUrl = null
+      const { error: removeErr } = await supabase.storage.from('avatars').remove([`${session.user.id}/avatar.webp`])
+      if (removeErr) console.error('Could not remove old avatar file:', removeErr.message)
+    }
 
     if (avatarFile) {
       // Fixed path per user (not timestamped) so re-uploading overwrites the
@@ -731,6 +743,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       setAvatarUrl(newAvatarUrl)
       setAvatarFile(null)
       setAvatarPreview(null)
+      setAvatarRemoved(false)
       setMessage('✓ Profile updated')
       setEditMode(false)
       setTimeout(() => setMessage(''), 2500)
@@ -744,17 +757,31 @@ function Profile({ session, onBack, onOpenReportTarget }) {
     setConfirmModal('save')
   }
 
+  // Really deletes the account: the delete-account function (server side)
+  // removes the person's data and sign-in. Only once that succeeds do we sign
+  // out here, so a failure never looks like a successful deletion.
   async function performDeleteAccount() {
+    if (deleting) return
     setConfirmModal(null)
-    await supabase.from('account_deletion_requests').insert({ user_id: session.user.id })
-    await supabase.from('profiles').update({ deletion_requested_at: new Date().toISOString() }).eq('id', session.user.id)
-    await supabase.auth.signOut()
+    setDeleting(true)
+    setMessage('')
+    const { error } = await supabase.functions.invoke('delete-account')
+    if (error) {
+      console.error('Error deleting account:', error.message)
+      setDeleting(false)
+      setMessage("Couldn't delete your account. Check your connection and try again.")
+      return
+    }
+    // Their login no longer exists, so just clear this device's session.
+    await supabase.auth.signOut({ scope: 'local' })
+    setDeleting(false)
   }
 
   function cancelEdit() {
     setEditMode(false)
     setAvatarFile(null)
     setAvatarPreview(null)
+    setAvatarRemoved(false)
     setMessage('')
     fetchProfile()
   }
@@ -870,7 +897,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
         <p style={{ marginTop: '8px' }}>PolyNet is built on Supabase for its database, authentication, and file storage, and hosted on Vercel. Reasonable technical safeguards (including access controls on the database) are in place to keep your data secure, but no online service can guarantee absolute security.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Your control over your data</p>
-        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, posts, and listings at any time from within the app. You can delete individual chats, and you can reach out through Contact PolyNet in Settings to request that your account and associated data be deleted entirely.</p>
+        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, posts, and listings at any time from within the app. You can delete individual chats, and you can delete your account at any time from Settings, which permanently removes your account and associated data.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Changes to this policy</p>
         <p style={{ marginTop: '8px' }}>As PolyNet grows, this policy may be updated to reflect new features. If changes are significant, we'll do our best to make that clear within the app.</p>
@@ -1019,7 +1046,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                   border: '4px solid var(--card-bg)', boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
                 }}
               >
-                {(avatarPreview || avatarUrl) ? (
+                {(!avatarRemoved && (avatarPreview || avatarUrl)) ? (
                   <motion.img
                     layoutId="profile-avatar-image"
                     src={avatarPreview || avatarUrl}
@@ -1038,6 +1065,22 @@ function Profile({ session, onBack, onOpenReportTarget }) {
               )}
               {editMode && <input type="file" accept="image/*" onChange={handleAvatarSelect} style={{ display: 'none' }} />}
             </label>
+
+            {editMode && !avatarRemoved && (avatarPreview || avatarUrl) && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => { setAvatarRemoved(true); setAvatarFile(null); setAvatarPreview(null) }}
+                  style={{
+                    marginTop: '10px', padding: '6px 14px', borderRadius: '999px',
+                    border: '1px solid var(--danger)', background: 'transparent',
+                    color: 'var(--danger)', fontWeight: 700, fontSize: '12px', cursor: 'pointer',
+                  }}
+                >
+                  Remove photo
+                </button>
+              </div>
+            )}
 
             {!editMode ? (
               <>
@@ -1312,7 +1355,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       {confirmModal === 'delete' && (
         <ConfirmModal
           title="Delete your account?"
-          body="This submits a deletion request — your profile will be flagged and permanently removed by a PolyNet admin. This can't be undone."
+          body="This permanently deletes your account, profile, posts, listings and chats. You won't be able to log in again with it. This can't be undone."
           confirmLabel="Delete Account"
           danger
           onConfirm={performDeleteAccount}
