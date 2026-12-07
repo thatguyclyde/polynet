@@ -416,7 +416,10 @@ function AccountSheet({ onClose, onChangePassword, onDeleteAccount, onLogout }) 
   )
 }
 
-function ChangePasswordSheet({ onClose }) {
+// Asks for the current password first (same idea as deleting an account), so
+// someone holding an unlocked phone can't quietly change it.
+function ChangePasswordSheet({ onClose, email }) {
+  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -424,10 +427,29 @@ function ChangePasswordSheet({ onClose }) {
   const [done, setDone] = useState(false)
 
   async function handleSave() {
+    if (saving) return
     setError('')
+    if (!currentPassword) return setError('Enter your current password')
     if (newPassword.length < 6) return setError('Password must be at least 6 characters')
     if (newPassword !== confirmPassword) return setError('Passwords do not match')
+    if (newPassword === currentPassword) return setError('New password must be different from your current one')
     setSaving(true)
+
+    // Check the current password by signing in with it. This only refreshes
+    // the session; it does not log the person out.
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({ email, password: currentPassword })
+    if (verifyErr) {
+      setSaving(false)
+      const msg = (verifyErr.message || '').toLowerCase()
+      if (verifyErr.name === 'AuthRetryableFetchError' || msg.includes('fetch') || msg.includes('network')) {
+        return setError('No internet connection. Check your data or Wi-Fi and try again.')
+      }
+      if (verifyErr.status === 429 || msg.includes('rate limit')) {
+        return setError('Too many attempts. Please wait a few minutes and try again.')
+      }
+      return setError('Wrong current password. Please try again.')
+    }
+
     const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword })
     setSaving(false)
     if (updateErr) {
@@ -466,11 +488,21 @@ function ChangePasswordSheet({ onClose }) {
           <p style={{ fontSize: '13.5px', color: 'var(--text-body)', textAlign: 'center', padding: '10px 0' }}>✓ Password updated</p>
         ) : (
           <>
+            <label style={miniLabel}>Current Password</label>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={e => { setCurrentPassword(e.target.value); setError('') }}
+              autoComplete="current-password"
+              style={{ ...compactInput, marginBottom: '12px' }}
+              placeholder="Your current password"
+            />
             <label style={miniLabel}>New Password</label>
             <input
               type="password"
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
+              autoComplete="new-password"
               style={{ ...compactInput, marginBottom: '12px' }}
               placeholder="At least 6 characters"
             />
@@ -479,6 +511,8 @@ function ChangePasswordSheet({ onClose }) {
               type="password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') handleSave() }}
+              autoComplete="new-password"
               style={{ ...compactInput, marginBottom: '10px' }}
               placeholder="Re-enter new password"
             />
@@ -1422,7 +1456,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
 
       <AnimatePresence>
         {changePasswordOpen && (
-          <ChangePasswordSheet onClose={() => setChangePasswordOpen(false)} />
+          <ChangePasswordSheet email={session?.user?.email} onClose={() => setChangePasswordOpen(false)} />
         )}
       </AnimatePresence>
 
