@@ -841,37 +841,29 @@ function Profile({ session, onBack, onOpenReportTarget }) {
     setConfirmModal('save')
   }
 
-  // Really deletes the account, but only after the password is checked.
-  // Returns null on success, or a sentence to show if something went wrong.
-  // The delete-account function (server side) removes the person's data and
-  // sign-in; only once that succeeds do we sign out here, so a failure never
-  // looks like a successful deletion.
+  // Really deletes the account. The password is checked by the server-side
+  // delete-account function (so nothing signs in or out on this phone while
+  // checking). Returns null on success, or a sentence to show if it failed.
   async function performDeleteAccount(password) {
     if (deleting) return 'Please wait…'
     setDeleting(true)
 
-    const { error: authErr } = await supabase.auth.signInWithPassword({
-      email: session.user.email,
-      password,
-    })
-    if (authErr) {
-      setDeleting(false)
-      const msg = (authErr.message || '').toLowerCase()
-      const code = (authErr.code || '').toLowerCase()
-      if (msg.includes('failed to fetch') || msg.includes('network') || authErr.name === 'AuthRetryableFetchError') {
-        return 'No internet connection. Check your data or Wi-Fi and try again.'
-      }
-      if (code.includes('rate_limit') || msg.includes('rate limit') || msg.includes('too many')) {
-        return 'Too many attempts. Please wait a few minutes and try again.'
-      }
-      return 'Wrong password. Please try again.'
-    }
-
-    const { error } = await supabase.functions.invoke('delete-account')
+    const { error } = await supabase.functions.invoke('delete-account', { body: { password } })
     if (error) {
-      console.error('Error deleting account:', error.message)
       setDeleting(false)
-      return "Couldn't delete your account. Check your connection and try again."
+      let reason = null
+      let status = null
+      try {
+        status = error.context?.status ?? null
+        reason = (await error.context.json())?.error ?? null
+      } catch {}
+      console.error('Error deleting account:', error.message, status, reason)
+      if (reason === 'wrong_password') return 'Wrong password. Please try again.'
+      if (reason === 'rate_limited') return 'Too many attempts. Please wait a few minutes and try again.'
+      if (status === 403 && reason) return reason
+      if (status === 404) return "Deleting accounts isn't switched on yet. Please contact PolyNet from Settings."
+      if (error.name === 'FunctionsFetchError') return 'No internet connection. Check your data or Wi-Fi and try again.'
+      return "Couldn't delete your account. Please try again."
     }
 
     // Their login no longer exists, so just clear this device's session.
