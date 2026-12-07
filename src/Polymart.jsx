@@ -173,7 +173,7 @@ const shimmerBg = { ...feedShimmer }
 
 // Mimics one listing card (image + price + title lines) — used both for
 // the main grid's initial load and My Listings' sheet.
-function ListingCardSkeleton({ height = 120 }) {
+function ListingCardSkeleton({ height = 140 }) {
   return (
     <div style={{ background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--app-border)' }}>
       <div style={{ width: '100%', height: `${height}px`, ...shimmerBg }} />
@@ -1736,7 +1736,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                   >
                     {/* Shared layoutId with the detail page's hero image — this
                         drives the zoom-in transition on tap. */}
-                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', aspectRatio: '4 / 3', overflow: 'hidden' }}>
+                    <motion.div layoutId={`listing-visual-${l.id}`} style={{ position: 'relative', width: '100%', height: '140px', overflow: 'hidden' }}>
                       {thumb ? (
                         <img
                           src={thumb}
