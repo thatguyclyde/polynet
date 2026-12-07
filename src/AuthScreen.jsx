@@ -285,8 +285,8 @@ function ForgotPasswordModal({ initialEmail, onClose }) {
   )
 }
 
-function AuthScreen({ onSignUpSuccess }) {
-  const [view, setView] = useState('login') // 'login' | 'signup'
+function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
+  const [view, setView] = useState(initialView) // 'login' | 'signup'
 
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -339,7 +339,9 @@ function AuthScreen({ onSignUpSuccess }) {
       setSuMessage('That email already has an account. Tap Log In instead.')
     } else {
       setShowConfirmModal(true)
-      onSignUpSuccess?.()
+      // Hand the details up so that coming back later can offer a one-tap
+      // Log In (the password is only kept for this browser session).
+      onSignUpSuccess?.({ email: suEmail, password: suPassword })
     }
     setSuLoading(false)
   }
@@ -372,6 +374,7 @@ function AuthScreen({ onSignUpSuccess }) {
       position: 'relative',
     }}>
       <motion.div
+        initial={false}
         animate={{ rotateY: view === 'signup' ? 180 : 0 }}
         transition={{ duration: 0.7, ease: [0.65, 0, 0.35, 1] }}
         style={{
