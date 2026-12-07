@@ -1763,18 +1763,20 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                         <RegionTag region={l.region} onImage />
                       </div>
                     )}
-                    <div style={{ padding: '10px' }}>
-                      <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--app-accent)' }}>
-                        ${Number(l.price).toFixed(2)}
+                    <div style={{ padding: '7px 10px 8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '6px' }}>
+                        <span style={{ fontSize: '13.5px', fontWeight: 800, color: 'var(--app-accent)', lineHeight: 1.2 }}>
+                          ${Number(l.price).toFixed(2)}
+                        </span>
+                        <span style={{ fontSize: '10px', color: 'var(--text-muted)', flexShrink: 0, lineHeight: 1.2 }}>
+                          {timeAgo(l.created_at)}
+                        </span>
                       </div>
                       <div style={{
-                        fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '2px',
+                        fontSize: '12px', fontWeight: 600, color: 'var(--text-strong)', marginTop: '1px', lineHeight: 1.25,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {l.title}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                        {timeAgo(l.created_at)}
                       </div>
                     </div>
                   </div>
