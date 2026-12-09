@@ -11,7 +11,7 @@ import Onboarding from './Onboarding'
 import TermsScreen from './TermsScreen'
 import ResetPasswordScreen from './ResetPasswordScreen'
 import useBackClose from './UseBackClose'
-import InstallPrompt from './InstallPrompt'
+import InstallPopup from './InstallPopup'
 import ConfirmEmailScreen from './ConfirmEmailScreen'
 import { savePendingSignup, readPendingSignup, clearPendingSignup } from './pendingSignup'
 import React, { Suspense, lazy } from 'react'
@@ -677,7 +677,12 @@ function App() {
     if (confirmScreenOpen && pendingSignup) {
       return <ConfirmEmailScreen pending={pendingSignup} onStartOver={handleStartOver} />
     }
-    return <AuthScreen key={authStartView} initialView={authStartView} onSignUpSuccess={handleAwaitingConfirmation} />
+    return (
+      <>
+        <AuthScreen key={authStartView} initialView={authStartView} onSignUpSuccess={handleAwaitingConfirmation} />
+        <InstallPopup />
+      </>
+    )
   }
 
   if (session && onboarded === true && termsAccepted && hasSeenWalkthrough) {
@@ -715,7 +720,7 @@ function App() {
               style={{ position: 'fixed', inset: 0, zIndex: 149, background: 'transparent', touchAction: 'none' }}
             />
           )}
-          {!hideChrome && <InstallPrompt />}
+          {!hideChrome && <InstallPopup />}
           {!hideChrome && (
           <div style={{
             position: 'fixed', top: 0, left: 0, right: 0, zIndex: 150,
