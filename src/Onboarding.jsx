@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import Icon from './Icon'
 import { useBackClose } from './UseBackClose'
+import { normalizeWhatsAppNumber } from './whatsapp'
 
 const DEPARTMENTS = [
   'Accountancy',
@@ -109,6 +110,8 @@ const SUGGESTED_SKILLS = [
   // Other
   'Delivery & Errands', 'Gardening', 'Public Speaking',
 ]
+
+const WHATSAPP_GREEN = '#25D366'
 
 // TODO: replace with your real PolyNet contact/support email address.
 
@@ -495,7 +498,9 @@ function StepProfile({ session, onNext, onBack }) {
 function StepSkills({ session, onNext, onBack }) {
   const [mySkills, setMySkills] = useState([])
   const [search, setSearch] = useState('')
+  const [whatsapp, setWhatsapp] = useState('') // optional
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const filtered = SUGGESTED_SKILLS.filter(sk =>
     sk.toLowerCase().includes(search.toLowerCase()) &&
@@ -510,12 +515,31 @@ function StepSkills({ session, onNext, onBack }) {
   }
 
   async function handleNext() {
+    setError('')
+
+    // WhatsApp is optional, but if something was typed it has to be a real number.
+    const waDigits = whatsapp.trim() ? normalizeWhatsAppNumber(whatsapp) : null
+    if (whatsapp.trim() && !waDigits) {
+      return setError("That WhatsApp number doesn't look right. Example: 071 188 1821")
+    }
+
     setLoading(true)
     if (mySkills.length > 0) {
       await supabase.from('skills').insert(
         mySkills.map(skill => ({ user_id: session.user.id, skill_name: skill }))
       )
     }
+
+    // Saved on its own and never blocks finishing: if it fails, the person can
+    // add the number later from Edit Profile.
+    if (waDigits) {
+      const { error: waErr } = await supabase
+        .from('profiles')
+        .update({ whatsapp_number: waDigits })
+        .eq('id', session.user.id)
+      if (waErr) console.error('Could not save WhatsApp number:', waErr.message)
+    }
+
     onNext()
   }
 
@@ -572,9 +596,31 @@ function StepSkills({ session, onNext, onBack }) {
       </div>
 
       <div style={s.footer}>
+        {error && <p style={s.error}>{error}</p>}
+
         <p style={{ margin: '0 0 8px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
           {mySkills.length === 0 ? 'Pick a few so people can find you' : `${mySkills.length} skill${mySkills.length === 1 ? '' : 's'} added`}
         </p>
+
+        {/* Optional WhatsApp number — compact single row */}
+        <div style={{ position: 'relative' }}>
+          <span style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', display: 'flex', pointerEvents: 'none' }}>
+            <Icon name="whatsapp" size={17} color={WHATSAPP_GREEN} />
+          </span>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={whatsapp}
+            onChange={e => { setWhatsapp(e.target.value.replace(/[^0-9+ ]/g, '')); setError('') }}
+            placeholder="WhatsApp number (optional)"
+            style={{ ...s.input, padding: '10px 14px 10px 39px' }}
+          />
+        </div>
+        <p style={{ margin: '5px 2px 10px', fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.35 }}>
+          Shown to buyers on your PolyMart listings. You can change or remove it anytime in Edit Profile.
+        </p>
+
         <button onClick={handleNext} disabled={loading} style={s.nextBtn}>
           {loading ? 'Finishing...' : (
             <>
