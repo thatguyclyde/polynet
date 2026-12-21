@@ -7,6 +7,7 @@ import { usePushNotifications } from './usePushNotifications'
 import { getDisplayName } from './DisplayName'
 import ReportsScreen from './ReportsScreen'
 import { useBackClose } from './UseBackClose'
+import { normalizeWhatsAppNumber, formatWhatsAppDisplay } from './whatsapp'
 
 const DEPARTMENTS = [
   'Accountancy',
@@ -89,6 +90,7 @@ const DEPARTMENTS = [
 ]
 
 const VERIFIED_BLUE = '#1D9BF0'
+const WHATSAPP_GREEN = '#25D366'
 
 const WHATSAPP_NUMBER = '263711881821'
 const CONTACT_EMAIL = 'polynetzim@gmail.com'
@@ -687,6 +689,8 @@ function Profile({ session, onBack, onOpenReportTarget }) {
   const [skills, setSkills] = useState([])
   const [skillSearch, setSkillSearch] = useState('')
   const [showSkillList, setShowSkillList] = useState(false)
+  // Optional WhatsApp number, shown to buyers on this person's PolyMart listings.
+  const [whatsapp, setWhatsapp] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -722,7 +726,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
   }, [])
 
   async function fetchProfile() {
-    const [{ data }, { data: skillData }, { data: platformSkills }] = await Promise.all([
+    const [{ data }, { data: skillData }, { data: platformSkills }, { data: waData }] = await Promise.all([
       supabase
         .from('profiles')
         .select('full_name, department, year_of_study, avatar_url, is_admin, admin_title')
@@ -735,6 +739,12 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       supabase
         .from('skills')
         .select('skill_name'),
+      // Fetched on its own so a missing column can never break the rest of the profile.
+      supabase
+        .from('profiles')
+        .select('whatsapp_number')
+        .eq('id', session.user.id)
+        .maybeSingle(),
     ])
 
     if (data) {
@@ -745,6 +755,9 @@ function Profile({ session, onBack, onOpenReportTarget }) {
       setIsAdmin(!!data.is_admin)
       setAdminTitle(data.admin_title || '')
     }
+
+    const savedWa = normalizeWhatsAppNumber(waData?.whatsapp_number)
+    setWhatsapp(savedWa ? formatWhatsAppDisplay(savedWa) : '')
 
     setSkills(skillData || [])
 
@@ -858,11 +871,25 @@ function Profile({ session, onBack, onOpenReportTarget }) {
     } else if (!updateData || updateData.length === 0) {
       setMessage('Save failed: no matching profile row found')
     } else {
+      // WhatsApp is saved separately (empty = removed) so a missing column
+      // can never block the rest of the profile from saving.
+      const normalizedWa = normalizeWhatsAppNumber(whatsapp)
+      const { error: waErr } = await supabase
+        .from('profiles')
+        .update({ whatsapp_number: normalizedWa })
+        .eq('id', session.user.id)
+
       setAvatarUrl(newAvatarUrl)
       setAvatarFile(null)
       setAvatarPreview(null)
       setAvatarRemoved(false)
-      setMessage('✓ Profile updated')
+      setWhatsapp(normalizedWa ? formatWhatsAppDisplay(normalizedWa) : '')
+      if (waErr) {
+        console.error('Could not save WhatsApp number:', waErr.message)
+        setMessage("✓ Profile updated, but your WhatsApp number couldn't be saved yet.")
+      } else {
+        setMessage('✓ Profile updated')
+      }
       setEditMode(false)
       setTimeout(() => setMessage(''), 2500)
     }
@@ -872,6 +899,9 @@ function Profile({ session, onBack, onOpenReportTarget }) {
   function requestSave() {
     if (!isAdmin && !fullName.trim()) return setMessage('Full name is required')
     if (isAdmin && !adminTitle.trim()) return setMessage('Title is required')
+    if (whatsapp.trim() && !normalizeWhatsAppNumber(whatsapp)) {
+      return setMessage("That WhatsApp number doesn't look right. Example: 071 188 1821")
+    }
     setConfirmModal('save')
   }
 
@@ -1002,6 +1032,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
         <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
           <li style={{ marginBottom: '6px' }}><strong>Account info</strong> — your name, department, year of study, and the email you sign up with</li>
           <li style={{ marginBottom: '6px' }}><strong>Profile content</strong> — your avatar, bio, skills, and anything else you choose to add to your profile</li>
+          <li style={{ marginBottom: '6px' }}><strong>WhatsApp number (optional)</strong> — only if you choose to add one, so buyers can contact you about your PolyMart listings</li>
           <li style={{ marginBottom: '6px' }}><strong>Activity you create</strong> — feed posts, comments, likes, PolyMart listings, and messages you send</li>
           <li><strong>Basic usage data</strong> — things like when you signed up and when you were last active, used to keep the app working properly</li>
         </ul>
@@ -1017,7 +1048,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
         <p style={{ marginTop: '8px' }}>Chats messages are stored so your conversations stay available when you come back to the app, and so the person you're messaging can read them. Only the people in a conversation can see its messages.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Who can see what</p>
-        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. Direct messages are private to the conversation they're sent in.</p>
+        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. If you add a WhatsApp number, it is shown to other students on your PolyMart listings, and you can remove it at any time from Edit Profile. Direct messages are private to the conversation they're sent in.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Reporting &amp; moderation</p>
         <p style={{ marginTop: '8px' }}>If you report a post, listing, or user, the report (including the content reported and your account) is shared with PolyNet's moderators so it can be reviewed. You can also block another user, which stops them from messaging you.</p>
@@ -1026,7 +1057,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
         <p style={{ marginTop: '8px' }}>PolyNet is built on Supabase for its database, authentication, and file storage, and hosted on Vercel. Reasonable technical safeguards (including access controls on the database) are in place to keep your data secure, but no online service can guarantee absolute security.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Your control over your data</p>
-        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, posts, and listings at any time from within the app. You can delete individual chats, and you can delete your account at any time from Settings, which permanently removes your account and associated data.</p>
+        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, WhatsApp number, posts, and listings at any time from within the app. You can delete individual chats, and you can delete your account at any time from Settings, which permanently removes your account and associated data.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Changes to this policy</p>
         <p style={{ marginTop: '8px' }}>As PolyNet grows, this policy may be updated to reflect new features. If changes are significant, we'll do our best to make that clear within the app.</p>
@@ -1226,6 +1257,13 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                   </div>
                 )}
 
+                {whatsapp && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '6px', fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                    <Icon name="whatsapp" size={13} color={WHATSAPP_GREEN} />
+                    {whatsapp}
+                  </div>
+                )}
+
                 <button
                   onClick={() => setEditMode(true)}
                   style={{
@@ -1340,6 +1378,25 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                   </div>
                 )}
               </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ ...miniLabel, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name="whatsapp" size={12} color={WHATSAPP_GREEN} />
+                WhatsApp number <span style={{ fontWeight: 600, textTransform: 'none', letterSpacing: 0 }}>(optional)</span>
+              </div>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={whatsapp}
+                onChange={e => setWhatsapp(e.target.value.replace(/[^0-9+ ]/g, ''))}
+                placeholder="e.g. 071 188 1821"
+                autoComplete="tel"
+                style={compactInput}
+              />
+              <p style={{ margin: '7px 0 0', fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                Shown to buyers on your PolyMart listings. Leave it empty to keep it private.
+              </p>
             </div>
           </>
         )}
