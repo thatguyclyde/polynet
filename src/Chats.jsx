@@ -31,6 +31,10 @@ const CHAT_REPORT_REASONS = [
 // In-memory caches so reopening a chat / the inbox paints instantly from
 // what we already have, then refreshes quietly. Scoped to one user and
 // wiped if a different account signs in.
+// Messages are loaded a page at a time, newest first.
+const MESSAGE_PAGE = 50
+const MESSAGE_FIELDS = 'id, sender_id, content, created_at, ref_listing_id, ref_listing_title, ref_listing_image'
+
 const chatCache = { owner: null, inbox: null, threads: new Map() }
 function cacheFor(userId) {
   if (chatCache.owner !== userId) {
@@ -924,6 +928,11 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   const listRef = useRef(null)
   const stickRef = useRef(true)          // true while the reader is at/near the bottom
   const initialScrolledRef = useRef(false)
+  // Date of the oldest message on screen. Refreshes load everything from here on.
+  const sinceRef = useRef(null)
+  const keepScrollRef = useRef(null)
+  const [hasEarlier, setHasEarlier] = useState(() => (cacheFor(session.user.id).threads.get(conversation.id)?.length || 0) >= MESSAGE_PAGE)
+  const [loadingEarlier, setLoadingEarlier] = useState(false)
   const lastIdRef = useRef(null)
   const prevLenRef = useRef(0)
   const [showJump, setShowJump] = useState(false)
@@ -1005,6 +1014,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   }, [])
 
   useEffect(() => {
+    sinceRef.current = cacheFor(session.user.id).threads.get(conversation.id)?.[0]?.created_at || null
     fetchMessages(!cacheFor(session.user.id).threads.has(conversation.id))
     markAsRead()
   }, [conversation.id])
@@ -1046,6 +1056,15 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     if (dist < 80) setUnseen(0)
   }
 
+  // After older messages are added on top, stay on the message being read.
+  useLayoutEffect(() => {
+    const keep = keepScrollRef.current
+    const el = listRef.current
+    if (!keep || !el) return
+    keepScrollRef.current = null
+    el.scrollTop = keep.top + (el.scrollHeight - keep.height)
+  }, [messages])
+
   // Runs before paint: the first time messages are ready the list is placed
   // at the bottom instantly (no scroll animation). After that, new messages
   // glide down only if you sent them or were already at the bottom;
@@ -1085,17 +1104,50 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     if (error) console.error('Error marking as read:', error.message)
   }
 
-  async function fetchMessages(showLoading) {
-    if (showLoading) setLoading(true)
+  async function loadEarlier() {
+    if (loadingEarlier || !sinceRef.current) return
+    setLoadingEarlier(true)
     const { data, error } = await supabase
       .from('chat_messages')
-      .select('id, sender_id, content, created_at, ref_listing_id, ref_listing_title, ref_listing_image')
+      .select(MESSAGE_FIELDS)
       .eq('conversation_id', conversation.id)
-      .order('created_at', { ascending: true })
+      .lt('created_at', sinceRef.current)
+      .order('created_at', { ascending: false })
+      .limit(MESSAGE_PAGE)
+    setLoadingEarlier(false)
+    if (error) { console.error('Error loading earlier messages:', error.message); return }
+    const older = (data || []).reverse()
+    setHasEarlier(older.length === MESSAGE_PAGE)
+    if (older.length === 0) return
+    sinceRef.current = older[0].created_at
+    const el = listRef.current
+    if (el) keepScrollRef.current = { height: el.scrollHeight, top: el.scrollTop }
+    setMessages(prev => {
+      const next = [...older, ...prev]
+      cacheFor(session.user.id).threads.set(conversation.id, next)
+      return next
+    })
+  }
+
+  async function fetchMessages(showLoading) {
+    if (showLoading) setLoading(true)
+    const since = sinceRef.current
+    // Newest first, so a row limit can only ever cut off the oldest ones.
+    let query = supabase
+      .from('chat_messages')
+      .select(MESSAGE_FIELDS)
+      .eq('conversation_id', conversation.id)
+      .order('created_at', { ascending: false })
+    query = since ? query.gte('created_at', since) : query.limit(MESSAGE_PAGE)
+    const { data, error } = await query
+    // "Load earlier" ran while we were waiting: this answer is out of date.
+    if (since !== sinceRef.current) return
     if (error) {
       console.error('Error fetching messages:', error.message)
     } else {
-      const next = data || []
+      const next = (data || []).reverse()
+      sinceRef.current = next[0]?.created_at || null
+      if (!since) setHasEarlier(next.length === MESSAGE_PAGE)
       cacheFor(session.user.id).threads.set(conversation.id, next)
       // Only touch state if something actually changed, so a refresh
       // doesn't re-render (or disturb scrolling) when nothing is new.
@@ -1416,7 +1468,16 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
               <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '12.5px' }}>Start the conversation with {isSelfChat ? 'yourself' : conversation.otherName}.</p>
             </div>
           ) : (
-            messages.map((m, i) => {
+            <>
+            {hasEarlier && (
+              <button
+                type="button" onClick={loadEarlier} disabled={loadingEarlier}
+                style={{ alignSelf: 'center', flexShrink: 0, marginBottom: '10px', padding: '7px 14px', borderRadius: '999px', border: '1px solid var(--app-border)', background: 'var(--card-bg)', color: 'var(--app-accent)', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                {loadingEarlier ? 'Loading…' : 'Load earlier messages'}
+              </button>
+            )}
+            {messages.map((m, i) => {
               const prev = messages[i - 1]
               const next = messages[i + 1]
               const mine = m.sender_id === session.user.id
@@ -1498,7 +1559,8 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                   )}
                 </div>
               )
-            })
+            })}
+            </>
           )}
         </div>
 
