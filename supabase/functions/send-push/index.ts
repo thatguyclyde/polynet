@@ -15,8 +15,6 @@ webpush.setVapidDetails(
   Deno.env.get("VAPID_PRIVATE_KEY")!,
 );
 
-const GENERIC_MESSAGE = "You have a new message";
-
 Deno.serve(async (req) => {
   // Only our own webhook may call this.
   if (req.headers.get("x-webhook-secret") !== Deno.env.get("PUSH_WEBHOOK_SECRET")) {
@@ -52,36 +50,50 @@ Deno.serve(async (req) => {
   if (n.source_user_id) {
     const { data: person } = await supabase
       .from("profiles")
-      .select("full_name")
+      .select("full_name, is_admin, admin_title")
       .eq("id", n.source_user_id)
       .maybeSingle();
-    actor = person?.full_name || null;
+    actor = (person?.is_admin && person.admin_title) || person?.full_name || null;
   }
   const who = actor ?? "Someone";
 
-  const postId = n.metadata?.post_id ?? n.source_id ?? null;
-  const content = String(n.content ?? "").slice(0, 140);
+  const meta = n.metadata ?? {};
+  const postId = meta.post_id ?? n.source_id ?? null;
+  const raw = String(n.content ?? "").slice(0, 140);
+  // Older triggers stored generic sentences; never quote those.
+  const text = /^(Someone |You have a new)/.test(raw) ? "" : raw;
 
   let title = "PolyNet";
-  let body = content;
+  let body = raw;
   let url = "/";
   let tag = n.type ?? "update";
 
   if (n.type === "message") {
-    title = actor ?? "New message";
-    body = !content || content === GENERIC_MESSAGE ? "Sent you a message" : content;
+    if (meta.listing_title) {
+      title = `${who} asked about ${meta.listing_title}`;
+      body = text || "Tap to see the item and reply";
+    } else if (meta.is_request) {
+      title = `New message request from ${who}`;
+      body = text || "Tap to accept or decline";
+    } else {
+      title = actor ?? "New message";
+      body = text || "Sent you a message";
+    }
     // One alert per sender, so messages from different people never merge.
     tag = `chat-${n.source_user_id ?? "unknown"}`;
     if (n.source_user_id) {
       url = `/?chat=${n.source_user_id}&name=${encodeURIComponent(actor ?? "")}`;
     }
   } else if (n.type === "like") {
-    title = "New like";
-    body = `${who} liked your post`;
+    const others = Number(meta.others) || 0;
+    const more = others > 0 ? ` and ${others} ${others === 1 ? "other" : "others"}` : "";
+    title = `${who}${more} liked your post`;
+    body = text ? `“${text}”` : "Tap to see your post";
     if (postId) { url = `/#post-${postId}`; tag = `like-${postId}`; }
   } else if (n.type === "comment") {
-    title = "New comment";
-    body = `${who} commented on your post`;
+    title = `${who} commented on your post`;
+    body = text ? `“${text}”` : "Tap to read the comment";
+    if (meta.post_snippet) body += `\nOn: ${meta.post_snippet}`;
     if (postId) { url = `/#post-${postId}`; tag = `comment-${postId}`; }
   }
 
