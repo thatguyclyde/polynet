@@ -45,6 +45,8 @@ const TILE_GRADIENTS = [
 // really listed are merged in and float up by how many people offer them.
 // `icon` is a key into SKILL_ICONS below; `alias` words help match what
 // people type when they add their own skill (e.g. "plaiting" -> Braiding).
+const PAGE_SIZE = 30
+
 const POPULAR_SKILLS = [
   { name: 'Massaging',                icon: 'hand',     alias: ['massage', 'masseuse', 'masseur', 'spa', 'body rub'] },
   { name: 'Baking & Food Sales',      icon: 'cake',     alias: ['bake', 'baker', 'baking', 'cake', 'cupcake', 'pastry', 'scones', 'catering', 'cater', 'cook', 'chef', 'meals', 'food'] },
@@ -211,6 +213,13 @@ function tokenScore(token, words, fullLower) {
   return 0
 }
 
+// The catalog tile a typed skill belongs under, if any.
+function tileFor(lower) {
+  return POPULAR_SKILLS.find(p =>
+    [p.name.toLowerCase(), ...p.alias].some(term => lower === term || lower.includes(term))
+  )
+}
+
 function Avatar({ url, name, size = 46 }) {
   const initials = (name || 'S').split(' ').map(n => n[0]).slice(0, 2).join('')
   return (
@@ -234,13 +243,18 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const keyData = `${session.user.id}:skills:data`
   const keyScope = `${session.user.id}:skills:scope`
   const [init] = useState(() => ({ data: cacheGet(keyData)?.data || null, scope: cacheGet(keyScope)?.data || 'all' }))
-  const [rows, setRows] = useState(init.data?.rows ?? [])
+  // Every distinct skill name on offer: [{ key, name, users }]
+  const [names, setNames] = useState(init.data?.names ?? [])
+  const [tileCounts, setTileCounts] = useState(init.data?.tileCounts ?? {})
+  // The people found for the open search, one page at a time.
+  const [found, setFound] = useState({ id: '', people: [], hasMore: false, error: false })
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [searchRetry, setSearchRetry] = useState(0)
   const [loading, setLoading] = useState(!init.data)
   const [query, setQuery] = useState('')
   const [viewingProfileId, setViewingProfileId] = useState(null)
   const [activeCat, setActiveCat] = useState('All')
   const [sortBy, setSortBy] = useState('recs') // 'recs' (Recommended) | 'year-desc' | 'year-asc'
-  const [recCounts, setRecCounts] = useState(init.data?.recCounts ?? {}) // userId -> number of recommendations
   const [myRegion, setMyRegion] = useState(init.data?.myRegion ?? null)
   const [campusScope, setCampusScope] = useState(init.scope) // 'all' campuses or 'mine'
   const [loadError, setLoadError] = useState(false)
@@ -278,50 +292,43 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
 
   // Load on arrival only if nothing is cached or it's over 30s old (then
   // quietly, keeping what's on screen); "retry" always goes to the network.
-  // Searching and browsing are then instant, in-memory.
+  // Only skill names and counts are downloaded; people are fetched per search.
+  const loadedScope = useRef(init.data ? init.scope : null)
   useEffect(() => {
     const entry = cacheGet(keyData)
-    if (reloadKey === 0 && entry && !isStale(entry)) return
+    const scopeChanged = loadedScope.current !== null && loadedScope.current !== campusScope
+    if (reloadKey === 0 && !scopeChanged && entry && !isStale(entry)) return
     const hadCache = !!entry
     let cancelled = false
     async function load() {
-      const [{ data, error }, countsRes, meRes] = await Promise.all([
-        supabase
-          .from('skills')
-          .select('user_id, skill_name, profiles(full_name, department, year_of_study, region, avatar_url, is_admin, admin_title)')
-          .limit(1000),
-        supabase.from('recommendation_counts').select('recommended_id, total'),
-        supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle(),
-      ])
+      const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+      const region = meRes.data?.region || null
+      const scopeRegion = campusScope === 'mine' ? region : null
+      const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
+      const list = namesRes.data || []
+      const groups = {}
+      list.forEach(n => {
+        const tile = tileFor(n.key)
+        if (tile) (groups[tile.name] ||= []).push(n.key)
+      })
+      const countsRes = namesRes.error
+        ? { data: {} }
+        : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
       if (cancelled) return
+      const error = namesRes.error || countsRes.error
       // A failed background refresh shouldn't wipe or break what's already showing.
-      if (hadCache && reloadKey === 0 && (error || countsRes.error)) return
-      setMyRegion(meRes.data?.region || null)
-      // Recommendation counts are a bonus: if they fail to load, search still works.
-      if (countsRes.error) console.error('Error loading recommendation counts:', countsRes.error.message)
-      else setRecCounts(Object.fromEntries((countsRes.data || []).map(r => [r.recommended_id, r.total])))
+      if (error && hadCache && reloadKey === 0 && !scopeChanged) return
+      setMyRegion(region)
       if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
-      setRows(data || [])
+      setNames(list)
+      setTileCounts(countsRes.data || {})
       setLoading(false)
-      if (!error && !countsRes.error) {
-        cacheSet(keyData, {
-          rows: data || [],
-          recCounts: Object.fromEntries((countsRes.data || []).map(r => [r.recommended_id, r.total])),
-          myRegion: meRes.data?.region || null,
-        })
-      }
+      loadedScope.current = campusScope
+      if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, myRegion: region })
     }
     load()
     return () => { cancelled = true }
-  }, [reloadKey])
-
-  const others = useMemo(
-    () => rows.filter(r =>
-      r.skill_name && r.user_id !== session.user.id &&
-      (campusScope === 'all' || !myRegion || r.profiles?.region === myRegion)
-    ),
-    [rows, session.user.id, campusScope, myRegion]
-  )
+  }, [reloadKey, campusScope])
 
   // Browse grid: the popular catalog plus anything people have really
   // listed. Real skills are matched to a catalog entry by name or alias, so
@@ -330,24 +337,14 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   // skills people typed themselves follow, most popular first.
   const browseSkills = useMemo(() => {
     const tiles = POPULAR_SKILLS.map((p, i) => ({
-      name: p.name, icon: p.icon, order: i, users: new Set(),
-      terms: [p.name.toLowerCase(), ...p.alias],
+      name: p.name, icon: p.icon, order: i, count: tileCounts[p.name] || 0,
     }))
-    const extras = new Map()
-    others.forEach(r => {
-      const name = r.skill_name.trim()
-      if (!name) return
-      const lower = name.toLowerCase()
-      const home = tiles.find(t => t.terms.some(term => lower === term || lower.includes(term)))
-      if (home) { home.users.add(r.user_id); return }
-      const entry = extras.get(lower) || { name, icon: iconForSkill(name), order: 1000, users: new Set(), terms: [] }
-      entry.users.add(r.user_id)
-      extras.set(lower, entry)
-    })
-    return [...tiles, ...extras.values()]
-      .map(t => ({ name: t.name, icon: t.icon, order: t.order, count: t.users.size }))
+    const extras = names
+      .filter(n => !tileFor(n.key))
+      .map(n => ({ name: n.name, icon: iconForSkill(n.name), order: 1000, count: n.users }))
+    return [...tiles, ...extras]
       .sort((a, b) => a.order - b.order || b.count - a.count || a.name.localeCompare(b.name))
-  }, [others])
+  }, [names, tileCounts])
 
   const trimmed = query.trim()
 
@@ -403,60 +400,83 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     setReloadKey(k => k + 1)
   }
 
-  const results = useMemo(() => {
-    if (!trimmed) return []
+  // Which listed skill names the search means, with a score each. Same
+  // spelling-tolerant matching as before, run over names only.
+  const matches = useMemo(() => {
+    const out = {}
+    if (!trimmed) return out
     const lower = trimmed.toLowerCase()
     const tokens = wordsOf(trimmed)
-    if (tokens.length === 0) return []
+    if (tokens.length === 0) return out
     // If the query points at a catalog skill (a tapped tile, or an alias word
     // like "nails"), people who listed any of that skill's related words match too.
     const related = POPULAR_SKILLS.find(p =>
       p.name.toLowerCase() === lower || (lower.length >= 3 && p.alias.includes(lower))
     )
     const relatedTerms = related ? [related.name.toLowerCase(), ...related.alias] : []
-    const byUser = new Map()
-    others.forEach(row => {
-      const rowLower = row.skill_name.toLowerCase()
-      const rowWords = wordsOf(row.skill_name)
+    names.forEach(({ key }) => {
+      const words = wordsOf(key)
       // Every typed word has to match something in this skill.
-      const tokenScores = tokens.map(t => tokenScore(t, rowWords, rowLower))
-      let score = tokenScores.every(v => v > 0) ? Math.min(...tokenScores) : 0
+      const scores = tokens.map(t => tokenScore(t, words, key))
+      let score = scores.every(v => v > 0) ? Math.min(...scores) : 0
       // Related catalog words: short ones ("dj", "mc", "cv") must be a whole word.
-      if (score < 1 && relatedTerms.some(t => t.length <= 3 ? rowWords.includes(t) : rowLower.includes(t))) score = 1
-      if (score === 0) return
-      let entry = byUser.get(row.user_id)
-      if (!entry) {
-        entry = {
-          userId: row.user_id,
-          name: getDisplayName(row.profiles),
-          department: row.profiles?.department || '',
-          year: Number(row.profiles?.year_of_study) || null,
-          region: row.profiles?.region || null,
-          recs: recCounts[row.user_id] || 0,
-          avatar: row.profiles?.avatar_url || null,
-          skills: [],
-          best: 0,
-        }
-        byUser.set(row.user_id, entry)
-      }
-      if (!entry.skills.some(sk => sk.name === row.skill_name)) {
-        entry.skills.push({ name: row.skill_name, score })
-      }
-      entry.best = Math.max(entry.best, score)
+      if (score < 1 && relatedTerms.some(t => t.length <= 3 ? words.includes(t) : key.includes(t))) score = 1
+      if (score > 0) out[key] = score
     })
-    return Array.from(byUser.values())
-      .map(e => ({ ...e, skills: e.skills.sort((a, b) => b.score - a.score) }))
-      .sort((a, b) => {
-        if (sortBy === 'recs' && a.recs !== b.recs) return b.recs - a.recs
-        if (sortBy === 'year-desc' || sortBy === 'year-asc') {
-          // People with no year saved always go to the bottom.
-          if (a.year === null && b.year !== null) return 1
-          if (b.year === null && a.year !== null) return -1
-          if (a.year !== b.year) return sortBy === 'year-desc' ? b.year - a.year : a.year - b.year
-        }
-        return b.best - a.best || a.name.localeCompare(b.name)
-      })
-  }, [trimmed, others, sortBy, recCounts])
+    return out
+  }, [trimmed, names])
+
+  const scopeRegion = campusScope === 'mine' ? myRegion : null
+  const searchId = trimmed ? JSON.stringify([matches, scopeRegion, sortBy, searchRetry]) : ''
+  const latestSearch = useRef(searchId)
+  latestSearch.current = searchId
+
+  async function fetchPeople(offset) {
+    const { data, error } = await supabase.rpc('search_skill_people', {
+      p_matches: matches, p_region: scopeRegion, p_sort: sortBy,
+      p_limit: PAGE_SIZE, p_offset: offset,
+    })
+    if (error) console.error('Error searching skills:', error.message)
+    const people = (data || []).map(r => ({
+      userId: r.user_id,
+      name: getDisplayName(r),
+      department: r.department || '',
+      year: r.year || null,
+      region: r.region || null,
+      recs: r.recs || 0,
+      avatar: r.avatar_url || null,
+      skills: [...r.skills].sort((a, b) => b.score - a.score),
+    }))
+    return { people, hasMore: people.length === PAGE_SIZE, error: !!error }
+  }
+
+  // First page. The short delay avoids a request for every letter typed.
+  useEffect(() => {
+    if (!searchId) return
+    if (Object.keys(matches).length === 0) {
+      setFound({ id: searchId, people: [], hasMore: false, error: false })
+      return
+    }
+    const t = setTimeout(async () => {
+      const page = await fetchPeople(0)
+      if (latestSearch.current === searchId) setFound({ id: searchId, ...page })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [searchId])
+
+  async function loadMore() {
+    if (loadingMore) return
+    setLoadingMore(true)
+    const page = await fetchPeople(found.people.length)
+    if (latestSearch.current === searchId && !page.error) {
+      setFound(prev => ({ ...prev, people: [...prev.people, ...page.people], hasMore: page.hasMore }))
+    }
+    setLoadingMore(false)
+  }
+
+  const searching = !!trimmed && found.id !== searchId
+  const searchFailed = !searching && found.error
+  const results = searching ? [] : found.people
 
   function handleMessageUser({ id, name, avatar }) {
     onStartChat?.({
@@ -649,6 +669,17 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                 Got a skill of your own? Add it to your profile so people can find you.
               </p>
             </motion.div>
+        ) : searching || searchFailed ? (
+          <div style={{ textAlign: 'center', padding: '70px 30px' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
+              {searching ? 'Searching…' : 'Couldn’t search. Check your connection.'}
+            </p>
+            {searchFailed && (
+              <p onClick={() => setSearchRetry(k => k + 1)} style={{ color: 'var(--app-accent)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
+                Try again
+              </p>
+            )}
+          </div>
         ) : results.length === 0 ? (
           <motion.div
             key="empty"
@@ -805,6 +836,15 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                   </svg>
                 </motion.div>
               ))}
+              {found.hasMore && (
+                <div
+                  role="button" tabIndex={0} onClick={loadMore}
+                  onKeyDown={e => { if (e.key === 'Enter') loadMore() }}
+                  style={{ padding: '12px', textAlign: 'center', borderRadius: '14px', cursor: 'pointer', border: '1px solid var(--app-border)', background: 'var(--card-bg)', color: 'var(--app-accent)', fontSize: '13px', fontWeight: 700 }}
+                >
+                  {loadingMore ? 'Loading…' : 'Show more'}
+                </div>
+              )}
             </div>
           </motion.div>
         )}
