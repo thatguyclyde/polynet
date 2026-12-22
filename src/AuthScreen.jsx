@@ -27,7 +27,24 @@ function GradientLogo() {
 }
 
 // Turns the technical errors Supabase returns into one plain sentence.
+// Messages for when our email limits are reached. Returns null for anything else.
+function emailLimitMessage(error) {
+  const msg = (error?.message || '').toLowerCase()
+  const code = (error?.code || '').toLowerCase()
+  // The email service refused to send: usually today's quota is used up.
+  if (/error sending .*(email|mail)/.test(msg)) {
+    return 'We couldn’t send your email. Today’s sign-up spots may be full, so please try again tomorrow.'
+  }
+  // Supabase's hourly limit. (The "after 30 seconds" kind is just one person tapping twice.)
+  if ((code === 'over_email_send_rate_limit' || msg.includes('email rate limit')) && !msg.includes('seconds')) {
+    return 'Lots of people are signing up right now. Please try again in an hour.'
+  }
+  return null
+}
+
 function friendlyAuthError(error, mode) {
+  const limit = emailLimitMessage(error)
+  if (limit) return limit
   const msg = (error?.message || '').toLowerCase()
   const code = (error?.code || '').toLowerCase()
   if (msg.includes('failed to fetch') || msg.includes('network') || error?.name === 'AuthRetryableFetchError') {
@@ -177,7 +194,7 @@ function ForgotPasswordModal({ initialEmail, onClose }) {
     })
     setLoading(false)
     if (resetErr) {
-      setError(resetErr.message)
+      setError(emailLimitMessage(resetErr) || resetErr.message)
     } else {
       setSent(true)
     }
