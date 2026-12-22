@@ -113,12 +113,19 @@ function NetworkErrorScreen({ onRetry, retrying }) {
 // The sentence shown for a notification: who did it, and what.
 function notificationText(n) {
   const who = n.source_name || 'Someone'
-  if (n.type === 'like') return `${who} liked your post`
-  if (n.type === 'comment') return `${who} commented on your post`
+  const m = n.metadata || {}
+  // Rows made before the detailed triggers hold a generic sentence: don't quote it.
+  const text = /^(Someone |You have a new)/.test(n.content || '') ? '' : n.content
+  const quote = text ? `: “${text}”` : ''
+  if (n.type === 'like') {
+    const others = m.others > 0 ? ` and ${m.others} ${m.others === 1 ? 'other' : 'others'}` : ''
+    return `${who}${others} liked your post${quote}`
+  }
+  if (n.type === 'comment') return `${who} commented on your post${quote}`
   if (n.type === 'message') {
-    const generic = !n.content || n.content === 'You have a new message'
-    if (generic) return `New message from ${who}`
-    return n.source_name ? `New message from ${who}: ${n.content}` : n.content
+    if (m.listing_title) return `${who} asked about ${m.listing_title}${quote}`
+    if (m.is_request) return `New message request from ${who}${quote}`
+    return `New message from ${who}${quote}`
   }
   return n.content
 }
