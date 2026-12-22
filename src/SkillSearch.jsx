@@ -214,7 +214,7 @@ function tokenScore(token, words, fullLower) {
 }
 
 // The catalog tile a typed skill belongs under, if any.
-function tileFor(lower) {
+export function tileFor(lower) {
   return POPULAR_SKILLS.find(p =>
     [p.name.toLowerCase(), ...p.alias].some(term => lower === term || lower.includes(term))
   )
