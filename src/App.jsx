@@ -5,6 +5,7 @@ import { supabase } from './supabase'
 import { isExpiredAuthError, recoverExpiredSession } from './authRecovery'
 import { fetchNotifications, markNotificationsRead } from './notifications'
 import { clearCache } from './screenCache'
+import { useLive, myConversations } from './useLive'
 import SplashScreen from './SplashScreen'
 import AuthScreen from './AuthScreen'
 import Onboarding from './Onboarding'
@@ -214,6 +215,14 @@ function App() {
 
   // Now real counts, not booleans — drives the numbered badge on each tab.
   const [unreadChatsCount, setUnreadChatsCount] = useState(0)
+  // Bumped by live updates; the loaders below re-run when they change.
+  const [notifTick, setNotifTick] = useState(0)
+  const [chatTick, setChatTick] = useState(0)
+  const liveUserId = session?.user?.id
+  useLive(liveUserId && `notifications:${liveUserId}`,
+    [{ table: 'notifications', filter: `user_id=eq.${liveUserId}` }],
+    () => setNotifTick(t => t + 1))
+  useLive(liveUserId && `unread:${liveUserId}`, myConversations(liveUserId), () => setChatTick(t => t + 1))
 
   // True while the on-screen keyboard is visible (e.g. typing a comment).
   // The layout viewport doesn't shrink when the keyboard opens, but the
@@ -365,9 +374,7 @@ function App() {
     }
 
     loadNotifications()
-    const interval = setInterval(loadNotifications, 15000)
-    return () => clearInterval(interval)
-  }, [session?.user?.id])
+  }, [session?.user?.id, notifTick])
 
   const unreadNotifications = notifications.filter(n => !n.read).length
 
@@ -527,11 +534,7 @@ function App() {
     }
 
     checkUnreadChats()
-    const interval = setInterval(() => {
-      checkUnreadChats()
-    }, 10000)
-    return () => clearInterval(interval)
-  }, [session, page])
+  }, [session, page, chatTick])
 
   // Phone back button/gesture returns to the Home tab instead of leaving
   // the app, and closes the Profile overlay instead of leaving the app.
