@@ -9,7 +9,6 @@ import { FeedSkeleton } from './Skeleton'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
-import { createNotification } from './notifications'
 import PushPrompt from './PushPrompt'
 
 // Choices on the New Post screen: one icon and one word each. Picking a type
@@ -964,20 +963,6 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
           return next
         })
         setLikeCounts(prev => ({ ...prev, [postId]: Math.max(0, (prev[postId] || 0) - 1) }))
-      } else {
-        const targetPost = posts.find(p => p.id === postId)
-        if (targetPost?.author_id && targetPost.author_id !== session.user.id) {
-          const { error: notifyError } = await createNotification({
-            user_id: targetPost.author_id,
-            type: 'like',
-            content: 'Someone liked your post',
-            source_user_id: session.user.id,
-            source_type: 'feed_post',
-            source_id: postId,
-            metadata: { post_id: postId },
-          })
-          if (notifyError) console.error('Error creating like notification:', notifyError.message)
-        }
       }
     }
   }
@@ -1035,20 +1020,6 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     setCommentLoading(true)
     const { error } = await supabase.from('feed_comments').insert({ post_id: postId, author_id: session.user.id, content: newComment })
     if (!error) {
-      const targetPost = posts.find(p => p.id === postId)
-      if (targetPost?.author_id && targetPost.author_id !== session.user.id) {
-        const { error: notifyError } = await createNotification({
-          user_id: targetPost.author_id,
-          type: 'comment',
-          content: 'Someone commented on your post',
-          source_user_id: session.user.id,
-          source_type: 'feed_post',
-          source_id: postId,
-          metadata: { post_id: postId },
-        })
-        if (notifyError) console.error('Error creating comment notification:', notifyError.message)
-      }
-
       const { data } = await supabase
         .from('feed_comments')
         .select('id, content, created_at, author_id, profiles(full_name, is_admin, admin_title)')
