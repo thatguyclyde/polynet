@@ -129,9 +129,15 @@ export default function ConfirmEmailScreen({ pending, onStartOver }) {
     const { error } = await supabase.auth.resend({ type: 'signup', email })
     if (error) {
       const msg = (error.message || '').toLowerCase()
-      setResendNote(msg.includes('rate') || msg.includes('seconds')
-        ? 'Please wait a little before asking for another email.'
-        : 'Could not send the email. Please try again.')
+      if (/error sending .*(email|mail)/.test(msg)) {
+        setResendNote('We couldn’t send it. Today’s emails may be used up, so please try again tomorrow.')
+      } else if (msg.includes('email rate limit')) {
+        setResendNote('Lots of people are signing up right now. Please try again in an hour.')
+      } else if (msg.includes('rate') || msg.includes('seconds')) {
+        setResendNote('Please wait a little before asking for another email.')
+      } else {
+        setResendNote('Could not send the email. Please try again.')
+      }
     } else {
       setResendNote('Email sent again. Check your inbox and spam folder.')
     }
