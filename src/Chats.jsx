@@ -5,7 +5,7 @@ import Icon from './Icon'
 import { useBackClose } from './UseBackClose'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
-import { useLive, myConversations } from './useLive'
+import { useLive, myConversations } from './UseLive'
 
 const CHAT_BORDER_PURPLE = 'rgba(124,58,237,0.35)'
 const UNREAD_BLUE = '#1D9BF0'
