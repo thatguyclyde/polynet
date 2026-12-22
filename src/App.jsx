@@ -123,6 +123,7 @@ function notificationText(n) {
     return `${who}${others} liked your post${quote}`
   }
   if (n.type === 'comment') return `${who} commented on your post${quote}`
+  if (m.help_skill) return `${who} needs help with ${m.help_skill}${quote}`
   if (n.type === 'message') {
     if (m.listing_title) return `${who} asked about ${m.listing_title}${quote}`
     if (m.is_request) return `New message request from ${who}${quote}`
@@ -625,7 +626,7 @@ function App() {
         listingId: null, listingTitle: null,
         sellerId: n.source_user_id, sellerName: n.source_name || 'PolyNet Student', sellerAvatar: null,
       })
-    } else if (n.type === 'like' || n.type === 'comment') {
+    } else if (n.type === 'like' || n.type === 'comment' || n.metadata?.help_skill) {
       const postId = n.metadata?.post_id || n.source_id
       if (!postId) return
       setShowNotifications(false)
@@ -784,13 +785,13 @@ function App() {
                       ) : (
                         notifications.map(n => (
                           <div key={n.id} onClick={() => handleNotificationOpen(n)} style={{
-                            cursor: ['message', 'like', 'comment'].includes(n.type) ? 'pointer' : 'default',
+                            cursor: ['message', 'like', 'comment'].includes(n.type) || n.metadata?.help_skill ? 'pointer' : 'default',
                             borderRadius: '12px', background: n.read ? 'transparent' : 'var(--app-accent-soft)',
                             border: n.read ? '1px solid var(--app-border-soft)' : '1px solid var(--app-accent)',
                             padding: '10px 10px', marginBottom: '8px',
                           }}>
                             <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-strong)', marginBottom: '4px' }}>
-                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : 'Update'}
+                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : n.metadata?.help_skill ? 'Help request' : 'Update'}
                             </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--text-body)', lineHeight: 1.4 }}>
                               {notificationText(n)}
