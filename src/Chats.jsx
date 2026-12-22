@@ -5,6 +5,7 @@ import Icon from './Icon'
 import { useBackClose } from './UseBackClose'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
+import { useLive, myConversations } from './useLive'
 
 const CHAT_BORDER_PURPLE = 'rgba(124,58,237,0.35)'
 const UNREAD_BLUE = '#1D9BF0'
@@ -586,9 +587,9 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     // Only the very first load shows the skeleton. Coming back from a chat
     // refreshes quietly, so the list keeps its height and scroll position.
     fetchConversations(!hasLoadedRef.current)
-    const interval = setInterval(() => fetchConversations(false), 6000)
-    return () => clearInterval(interval)
   }, [refreshSignal])
+
+  useLive(`inbox:${session.user.id}`, myConversations(session.user.id), () => fetchConversations(false))
 
   async function fetchConversations(showLoading = true) {
     if (showLoading) setLoading(true)
@@ -1006,9 +1007,13 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   useEffect(() => {
     fetchMessages(!cacheFor(session.user.id).threads.has(conversation.id))
     markAsRead()
-    const interval = setInterval(() => fetchMessages(false), 4000)
-    return () => clearInterval(interval)
   }, [conversation.id])
+
+  useLive(`thread:${conversation.id}`, [
+    { table: 'chat_messages', event: 'INSERT', filter: `conversation_id=eq.${conversation.id}` },
+    // Deletes can't be filtered, so only react to a message that is on screen.
+    { table: 'chat_messages', event: 'DELETE', match: p => messages.some(m => m.id === p.old?.id) },
+  ], () => fetchMessages(false))
 
   useEffect(() => {
     if (isSelfChat) return
@@ -1092,7 +1097,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     } else {
       const next = data || []
       cacheFor(session.user.id).threads.set(conversation.id, next)
-      // Only touch state if something actually changed, so the 4s poll
+      // Only touch state if something actually changed, so a refresh
       // doesn't re-render (or disturb scrolling) when nothing is new.
       setMessages(prev => {
         const same = prev.length === next.length &&
