@@ -18,6 +18,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
 
 Deno.serve(async (req) => {
+  // This function can message every user, so only the service role may call it.
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!key || req.headers.get('Authorization') !== `Bearer ${key}`) {
+    return new Response('unauthorized', { status: 401 })
+  }
+
   try {
     // Accept an optional `user_id` field to limit the push to a
     // particular user's subscriptions (used for notifying a message
