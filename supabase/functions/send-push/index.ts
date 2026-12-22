@@ -84,6 +84,10 @@ Deno.serve(async (req) => {
     if (n.source_user_id) {
       url = `/?chat=${n.source_user_id}&name=${encodeURIComponent(actor ?? "")}`;
     }
+  } else if (meta.help_skill) {
+    title = `${who} needs help: ${meta.help_skill}`;
+    body = text ? `“${text}”` : "Tap to see the request";
+    if (postId) { url = `/#post-${postId}`; tag = `help-${postId}`; }
   } else if (n.type === "like") {
     const others = Number(meta.others) || 0;
     const more = others > 0 ? ` and ${others} ${others === 1 ? "other" : "others"}` : "";
