@@ -8,11 +8,13 @@ import { cacheGet, cacheSet, cacheUpdate, isStale } from './screenCache'
 import { useTheme } from './ThemeContext'
 import { getDisplayName } from './DisplayName'
 import PublicProfileCard from './PublicProfileCard'
+import { normalizeWhatsAppNumber, whatsappLink } from './whatsapp'
 
 const FILTER_ACTIVE_BG = 'linear-gradient(135deg, #7C3AED, #A855F7)'
 const FILTER_ACTIVE_TEXT = '#FFFFFF'
 const FILTER_PURPLE_EDGE = '#7C3AED'
 const VERIFIED_BLUE = '#1D9BF0'
+const WHATSAPP_GREEN = '#25D366'
 const MAX_LISTING_IMAGES = 3
 const PRESS_MOVE_CANCEL_PX = 10 // finger movement beyond this cancels the pending long-press
 
@@ -81,8 +83,14 @@ const FOUNDER_EMAIL = 'clydechiruka4@gmail.com'
 
 let hiddenColumnOk = true
 const isHiddenColumnError = (e) => !!e && /hidden/i.test(e.message || '')
+
+// Same idea for the seller's optional WhatsApp number: if the profiles column
+// hasn't been added yet, listings still load, just without the WhatsApp button.
+let waColumnOk = true
+const isWaColumnError = (e) => !!e && /whatsapp_number/i.test(e.message || '')
+
 const listingFields = () =>
-  `id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, ${hiddenColumnOk ? 'hidden, ' : ''}profiles(full_name, department, avatar_url, is_admin, admin_title)`
+  `id, title, description, price, category, image_url, image_urls, created_at, seller_id, region, shared_all, ${hiddenColumnOk ? 'hidden, ' : ''}profiles(full_name, department, avatar_url, is_admin, admin_title${waColumnOk ? ', whatsapp_number' : ''})`
 
 async function checkStorageQuota(userId) {
   const { data, error } = await supabase
@@ -695,19 +703,21 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     if (!openListingId) return
     let cancelled = false
     ;(async () => {
-      // Opens any listing, hidden or not, so it can be reviewed.
-      let { data, error } = await supabase
+      // Opens any listing, hidden or not, so it can be reviewed. If an
+      // optional column is missing, drop it and try again.
+      const load = () => supabase
         .from('marketplace_listings')
         .select(listingFields())
         .eq('id', openListingId)
         .maybeSingle()
+      let { data, error } = await load()
       if (error && hiddenColumnOk && isHiddenColumnError(error)) {
         hiddenColumnOk = false
-        ;({ data, error } = await supabase
-          .from('marketplace_listings')
-          .select(listingFields())
-          .eq('id', openListingId)
-          .maybeSingle())
+        ;({ data, error } = await load())
+      }
+      if (error && waColumnOk && isWaColumnError(error)) {
+        waColumnOk = false
+        ;({ data, error } = await load())
       }
       if (cancelled) return
       onOpenListingHandled?.()
@@ -744,6 +754,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     } else if (myRegion) query = query.eq('region', myRegion)
     const { data, error } = await query
     if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchListings(showLoading) }
+    if (error && waColumnOk && isWaColumnError(error)) { waColumnOk = false; return fetchListings(showLoading) }
     if (error) console.error('Fetch error:', error.message)
     if (data) {
       cacheSet(keyListings(fetchScope), data)
@@ -1031,6 +1042,13 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     const images = getListingImages(l)
     const hasMultiple = images.length > 1
 
+    // Optional WhatsApp shortcut: only when the seller saved a valid number,
+    // and never on your own listing.
+    const sellerWhatsApp = normalizeWhatsAppNumber(l.profiles?.whatsapp_number)
+    const whatsappHref = sellerWhatsApp && l.seller_id !== session.user.id
+      ? whatsappLink(sellerWhatsApp, `Hi, I'm interested in your "${l.title}" on PolyMart.`)
+      : null
+
     return (
       <div className="app-scroll" style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
         {/* Title on the left, "Back" as a plain text control on the right —
@@ -1180,6 +1198,24 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             <Icon name="comment" size={17} color="#fff" />
             {openingChat ? 'Opening chat...' : 'Message Seller'}
           </button>
+
+          {/* WhatsApp option — only shown when the seller chose to add a number */}
+          {whatsappHref && (
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                width: '100%', marginTop: '10px', padding: '14px', borderRadius: '14px', boxSizing: 'border-box',
+                border: `1.5px solid ${WHATSAPP_GREEN}`, background: 'rgba(37,211,102,0.08)', color: WHATSAPP_GREEN,
+                fontWeight: 700, fontSize: '15px', textDecoration: 'none',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+              }}
+            >
+              <Icon name="whatsapp" size={17} color={WHATSAPP_GREEN} />
+              Chat on WhatsApp
+            </a>
+          )}
 
           {isFounder && (
             <button
