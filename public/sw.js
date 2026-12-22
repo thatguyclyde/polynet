@@ -1,22 +1,81 @@
 // PolyNet service worker.
 //
-// 1) Installability: a service worker that handles `fetch` is what Chrome and
-//    Android need before "Add to Home Screen" gives a proper standalone app
-//    instead of a browser shortcut. It caches nothing and passes every request
-//    straight to the network, so it can never serve stale app files.
+// 1) Opening offline: keeps a copy of the app's own files (never your data or
+//    anything from Supabase), so PolyNet still starts without a connection.
+//    Online, the newest version is always used first.
 // 2) Lock-screen notifications: shows the alerts sent by the send-push
 //    function, even when PolyNet is closed, and opens the app when tapped.
 
-self.addEventListener('install', () => {
+const CACHE = 'polynet-shell-v1'
+const EXTRAS = ['/manifest.json', '/icons/icon-192.png', '/icons/badge-96.png', '/icons/favicon.svg']
+
+// Saves every file of the current version. The page itself is saved last, so a
+// half-finished download never leaves a copy that can't start.
+async function saveApp() {
+  const listRes = await fetch('/asset-list.json', { cache: 'no-store' })
+  if (!listRes.ok) return
+  const files = (await listRes.json()).map((f) => '/' + f).filter((f) => f.startsWith('/assets/'))
+  const cache = await caches.open(CACHE)
+  const have = new Set((await cache.keys()).map((r) => new URL(r.url).pathname))
+  await cache.addAll(files.filter((f) => !have.has(f)))
+  const page = await fetch('/index.html', { cache: 'no-store' })
+  if (!page.ok) return
+  await cache.put('/index.html', page)
+  // Extras are nice to have: one missing icon mustn't stop anything.
+  await Promise.all(EXTRAS.map((f) => cache.add(f).catch(() => {})))
+  // Throw away files from older versions.
+  const keep = new Set(files)
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname
+    if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(request)
+  }
+}
+
+self.addEventListener('install', (event) => {
   self.skipWaiting()
+  event.waitUntil(saveApp().catch(() => {}))
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
+// The page: network first, saved copy if there's no connection or it takes
+// more than 6 seconds.
+async function openPage(request) {
+  const saved = await caches.match('/index.html')
+  if (!saved) return fetch(request)
+  const network = fetch(request).then((res) => (res.ok ? res : saved.clone()))
+  const slow = new Promise((resolve) => setTimeout(() => resolve(saved.clone()), 6000))
+  return Promise.race([network, slow]).catch(() => saved)
+}
+
+// App files have a new name whenever they change, so a saved one is never stale.
+async function appFile(request) {
+  const saved = await caches.match(request)
+  if (saved) return saved
+  const res = await fetch(request)
+  if (res.ok) {
+    const cache = await caches.open(CACHE)
+    await cache.put(request, res.clone())
+  }
+  return res
+}
+
 self.addEventListener('fetch', (event) => {
-  event.respondWith(fetch(event.request))
+  const { request } = event
+  const url = new URL(request.url)
+  // Supabase, fonts and uploads go straight to the network, untouched.
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+
+  if (request.mode === 'navigate') {
+    event.respondWith(openPage(request))
+    event.waitUntil(saveApp().catch(() => {}))
+  } else if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(appFile(request))
+  } else if (EXTRAS.includes(url.pathname)) {
+    event.respondWith(fetch(request).catch(async () => (await caches.match(url.pathname)) || Response.error()))
+  }
 })
 
 // One push handler only. (Two of them would show every alert twice.)
