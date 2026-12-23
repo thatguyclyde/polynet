@@ -26,6 +26,9 @@ import { useEffect, useRef } from 'react'
  *   another in the same moment (e.g. sheet -> next sheet) causes no history
  *   churn.
  *
+ * In the installed Android app, enableExitGuard() (called from main.jsx) also
+ * asks for a second back press before the app closes.
+ *
  * `key` is only a label for debugging.
  */
 
@@ -35,9 +38,72 @@ let ignorePops = 0          // popstates caused by our own history.back()
 let reconcileTimer = null
 let listening = false
 
-function pushSentinel() {
+// ---- "Press back again to exit" (installed Android app only) -----------------
+// History while armed: [root] [guard] [sentinel, only while a layer is open].
+// Back on Home pops the guard and shows a hint. A second back within
+// EXIT_WINDOW_MS has nothing left to pop, so Android closes the app. Otherwise
+// the guard is put back.
+const EXIT_WINDOW_MS = 2000
+let guardEnabled = false
+let guardPushed = false
+let exitTimer = null
+let toast = null
+
+function isInstalledAndroid() {
+  return /android/i.test(navigator.userAgent) &&
+    ['standalone', 'fullscreen', 'minimal-ui'].some(
+      (m) => window.matchMedia(`(display-mode: ${m})`).matches)
+}
+
+function showToast() {
+  toast = document.createElement('div')
+  toast.setAttribute('role', 'status')
+  toast.textContent = 'Press back again to exit'
+  toast.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);' +
+    'bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:10000;' +
+    'background:rgba(24,18,36,0.94);color:#fff;font:600 13px -apple-system,Roboto,sans-serif;' +
+    'padding:9px 16px;border-radius:999px;white-space:nowrap;pointer-events:none;' +
+    'box-shadow:0 4px 16px rgba(0,0,0,0.25)'
+  document.body.appendChild(toast)
+}
+
+function endExitWindow() {
+  clearTimeout(exitTimer)
+  exitTimer = null
+  if (toast) toast.remove()
+  toast = null
+}
+
+function armGuard() {
+  if (!guardEnabled || guardPushed || sentinelPushed) return
+  // Chrome skips history entries added before the person has touched the page.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
   try {
-    window.history.pushState({ polynetBackLayer: true }, '')
+    window.history.replaceState({ ...window.history.state, polynetRoot: true }, '')
+    window.history.pushState({ polynetExitGuard: true }, '')
+    guardPushed = true
+    endExitWindow()
+  } catch (e) { /* history not available */ }
+}
+
+export function enableExitGuard() {
+  if (guardEnabled || typeof window === 'undefined' || !isInstalledAndroid()) return
+  guardEnabled = true
+  // After a reload the entries are still there: don't add them twice.
+  const state = window.history.state
+  sentinelPushed = !!state?.polynetBackLayer
+  guardPushed = !!(state?.polynetExitGuard || state?.guarded)
+  ensureListener()
+  for (const type of ['pointerup', 'touchend', 'keydown']) {
+    window.addEventListener(type, armGuard, true)
+  }
+  if (sentinelPushed) schedule(100) // drop it if nothing reopens a layer
+}
+
+function pushSentinel() {
+  armGuard() // the guard must sit underneath the sentinel
+  try {
+    window.history.pushState({ polynetBackLayer: true, guarded: guardPushed }, '')
     sentinelPushed = true
   } catch (e) { /* history not available: back button just won't close layers */ }
 }
@@ -64,6 +130,8 @@ function reconcile() {
     sentinelPushed = false
     ignorePops++
     try { window.history.back() } catch (e) { ignorePops = 0 }
+  } else if (stack.length === 0 && exitTimer === null) {
+    armGuard()
   }
 }
 
@@ -73,13 +141,22 @@ function schedule(delay = 0) {
   reconcileTimer = setTimeout(reconcile, delay)
 }
 
-function onPopState() {
-  if (ignorePops > 0) { ignorePops--; return }
-  if (!sentinelPushed) return // ordinary navigation, nothing of ours to do
-  sentinelPushed = false
-  const top = stack.pop()     // newest layer only
-  if (top) top.close()
-  if (stack.length > 0) pushSentinel() // more layers open: arm the next back press
+function onPopState(event) {
+  if (ignorePops > 0) { ignorePops--; schedule(); return }
+  if (sentinelPushed) {
+    sentinelPushed = false
+    const top = stack.pop()     // newest layer only
+    if (top) top.close()
+    if (stack.length > 0) pushSentinel() // more layers open: arm the next back press
+    else schedule()
+    return
+  }
+  // Back on Home with nothing open: the guard has just been popped.
+  if (guardPushed && event.state?.polynetRoot) {
+    guardPushed = false
+    showToast()
+    exitTimer = setTimeout(() => { endExitWindow(); armGuard() }, EXIT_WINDOW_MS)
+  }
 }
 
 function ensureListener() {
