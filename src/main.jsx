@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { ThemeProvider } from './ThemeContext.jsx'
 import ConnectionBanner from './ConnectionBanner.jsx'
+import { enableExitGuard } from './UseBackClose'
 
 const App = lazy(() => import('./App.jsx'))
+
+enableExitGuard() // installed app: "press back again to exit"
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
