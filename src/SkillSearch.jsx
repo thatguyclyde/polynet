@@ -548,7 +548,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
 
       <div ref={scrollRef} className="app-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', touchAction: 'pan-y', overscrollBehaviorY: 'contain', background: areaBg, paddingBottom: '20px' }}>
         {loading ? (
-          <div style={{ padding: '14px 20px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+          <div style={{ padding: '14px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
             {[0, 1, 2, 3, 4, 5].map(i => (
               <div key={i} style={{
                 height: '118px', borderRadius: '16px', background: 'var(--card-bg)',
@@ -606,7 +606,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                   )
                 })}
               </div>
-              <div style={{ padding: '0 20px 16px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+              <div style={{ padding: '0 20px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
                 {visibleSkills.map(sk => (
                   <motion.div
                     key={sk.name}

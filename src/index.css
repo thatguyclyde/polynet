@@ -140,6 +140,34 @@ body {
   }
 }
 
+/* Signed in: use the whole screen. Sign-up screens stay a narrow column. */
+#root:has(.app-shell),
+#root:has(.app-shell) .app-shell {
+  max-width: none;
+  width: 100%;
+  border-inline: none;
+}
+
+/* Backgrounds fill the screen; content sits in a centred column whose width
+   follows the screen. On phones --col is wider than the screen, so nothing changes. */
+.app-scroll,
+.app-col {
+  padding-inline: max(0px, calc((100% - var(--col, 760px)) / 2));
+  box-sizing: border-box;
+}
+[data-page='feed'] { --col: 640px; }
+[data-page='chats'] { --col: 760px; }
+[data-page='skills'] { --col: 900px; }
+[data-page='polymart'] { --col: 1200px; }
+.app-scroll.col-detail { --col: 720px; }
+
+@media (min-width: 1100px) {
+  [data-page='feed'] { --col: 760px; }
+  [data-page='chats'] { --col: 880px; }
+  [data-page='skills'] { --col: 1100px; }
+  [data-page='polymart'] { --col: 1400px; }
+}
+
 h1,
 h2 {
   font-family: var(--heading);

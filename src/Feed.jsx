@@ -1688,6 +1688,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
             />
 
             <motion.div
+              className="app-col"
               key="composer-panel"
               // Full screen, rising from the bottom like an iOS sheet: quick
               // start, long soft landing; leaves a little faster.

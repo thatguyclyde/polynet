@@ -221,7 +221,7 @@ function ListingsGridSkeleton() {
 // height used inside that panel.
 function MyListingsSkeleton() {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
       <SkeletonShimmerStyle />
       {[0, 1, 2, 3].map(i => <ListingCardSkeleton key={i} height={100} />)}
     </div>
@@ -472,7 +472,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
                 <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>You haven't listed anything yet.</p>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
                 {listings.map(l => {
                   const thumb = getListingImages(l)[0]
                   return (
@@ -1007,7 +1007,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
       : null
 
     return (
-      <div className="app-scroll" style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
+      <div className="app-scroll col-detail" style={{ height: '100%', overflowY: 'auto', touchAction: 'pan-y', background: 'var(--page-bg)', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}>
         {/* Title on the left, "Back" as a plain text control on the right —
             no arrow icon. */}
         <div style={{
@@ -1351,6 +1351,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             />
 
             <motion.div
+              className="app-col"
               key="polymart-composer-panel"
               // Rises from the bottom like an iOS sheet: quick start, long soft
               // landing. Leaves a little faster than it arrived.

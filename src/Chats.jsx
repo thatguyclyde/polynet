@@ -1430,7 +1430,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         <div
           ref={listRef}
           onScroll={handleListScroll}
-          style={{ position: 'absolute', left: 0, right: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`, padding: '14px 16px 18px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}
+          style={{ position: 'absolute', left: 0, right: 0, top: `${topOffset}px`, bottom: `${inputBarHeight + keyboardOffset}px`, padding: '14px max(16px, calc((100% - 880px) / 2)) 18px', display: 'flex', flexDirection: 'column', overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}
         >
           {loading ? (
             <MessagesSkeleton />
@@ -1578,7 +1578,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       <div
         ref={inputBarRef}
         style={{
-          padding: '12px 16px', background: 'var(--card-bg)', borderTop: '1px solid var(--app-border)',
+          padding: '12px max(16px, calc((100% - 880px) / 2))', background: 'var(--card-bg)', borderTop: '1px solid var(--app-border)',
           display: 'flex', gap: '8px',
           position: 'fixed', bottom: `${keyboardOffset}px`, left: 0, right: 0, zIndex: 130,
         }}

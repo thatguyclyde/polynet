@@ -708,7 +708,7 @@ function App() {
     const hideChrome = chatThreadOpen || listingDetailOpen
 
     return (
-      <div style={{
+      <div className="app-shell" style={{
         background: 'var(--page-bg)',
         // A fixed-size frame (not minHeight) so each screen can pin its header
         // and scroll only its own content area; the page itself never scrolls.
@@ -837,6 +837,7 @@ function App() {
         <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
           <motion.div
             key={page}
+            data-page={page}
            drag={hideChrome || skillOpen ? false : 'x'}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.5}
@@ -887,7 +888,7 @@ function App() {
             background: 'var(--card-bg)',
             borderTop: '1px solid var(--app-border)',
             display: 'flex',
-            padding: '8px 0 10px',
+            padding: '8px max(0px, calc((100% - 720px) / 2)) 10px',
             zIndex: 100,
             boxShadow: '0 -4px 20px rgba(0,0,0,0.05)',
           }}>
@@ -950,6 +951,7 @@ function App() {
               />
 
               <motion.div
+                className="app-col"
                 initial={{ x: '100%' }}
                 animate={{ x: 0 }}
                 exit={{ x: '100%' }}
