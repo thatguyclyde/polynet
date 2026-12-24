@@ -1248,7 +1248,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
             fontFamily: "'Baloo 2', -apple-system, BlinkMacSystemFont, sans-serif",
             fontSize: '26px',
             fontWeight: 800,
-            letterSpacing: '-0.4px',
+            letterSpacing: '-0.4px', lineHeight: 1.35,
             background: 'linear-gradient(120deg, #7C3AED 0%, #A855F7 45%, #C084FC 100%)',
             WebkitBackgroundClip: 'text',
             backgroundClip: 'text',

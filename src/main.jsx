@@ -5,9 +5,13 @@ import { MotionConfig } from 'framer-motion'
 import ErrorBoundary from './ErrorBoundary.jsx'
 import { ThemeProvider } from './ThemeContext.jsx'
 import ConnectionBanner from './ConnectionBanner.jsx'
+import { reportError } from './reportError'
 import { enableExitGuard } from './UseBackClose'
 
 const App = lazy(() => import('./App.jsx'))
+
+window.addEventListener('error', (e) => reportError(e.error || e.message, 'error'))
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'))
 
 enableExitGuard() // installed app: "press back again to exit"
 

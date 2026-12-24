@@ -498,7 +498,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
         <h1 style={{
           margin: 0,
           fontFamily: "'Baloo 2', -apple-system, BlinkMacSystemFont, sans-serif",
-          fontSize: '26px', fontWeight: 800, letterSpacing: '-0.4px',
+          fontSize: '26px', fontWeight: 800, letterSpacing: '-0.4px', lineHeight: 1.35,
           background: 'linear-gradient(120deg, #7C3AED 0%, #A855F7 45%, #C084FC 100%)',
           WebkitBackgroundClip: 'text', backgroundClip: 'text',
           WebkitTextFillColor: 'transparent', color: 'transparent', display: 'inline-block',

@@ -33,6 +33,8 @@ const REPORT_REASONS = [
   'Something else',
 ]
 
+const MART_PAGE = 20
+
 function timeAgo(dateStr) {
   const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000)
   if (diff < 60) return 'just now'
@@ -559,6 +561,12 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const [activeCat, setActiveCat] = useState(init.cat)
   const [showCatMenu, setShowCatMenu] = useState(false)
   const [search, setSearch] = useState('')
+  // Listings load one page at a time to save data.
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  // Every listing on this campus tab, fetched only once someone searches.
+  const [searchPool, setSearchPool] = useState(null)
+  const viewRef = useRef('')
   const [showComposer, setShowComposer] = useState(false)
   const [selectedListing, setSelectedListing] = useState(null)
   const [showMyListings, setShowMyListings] = useState(false)
@@ -626,16 +634,32 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   // without the loading skeleton). Runs on arrival and when the campus tab changes.
   useEffect(() => {
     if (!regionLoaded) return
-    const entry = cacheGet(keyListings(scope))
+    const view = `${scope}:${activeCat}`
+    viewRef.current = view
+    const entry = cacheGet(keyListings(view))
     if (entry) {
-      listingsScopeRef.current = scope
+      listingsScopeRef.current = view
       setListings(entry.data)
+      setHasMore(entry.data.length >= MART_PAGE)
       setLoading(false)
-      if (isStale(entry)) fetchListings(false)
+      if (isStale(entry)) fetchListings(false, entry.data.length)
     } else {
       fetchListings(true)
     }
-  }, [scope, regionLoaded])
+  }, [scope, activeCat, regionLoaded])
+
+  // Search has to look through everything, not only the pages on screen.
+  const searching = search.trim().length > 0
+  useEffect(() => {
+    setSearchPool(null)
+    if (!searching || !regionLoaded) return
+    let cancelled = false
+    listingsQuery().then(({ data, error }) => {
+      if (error) console.error('Search error:', error.message)
+      if (!cancelled && data) setSearchPool(data)
+    })
+    return () => { cancelled = true }
+  }, [searching, scope, regionLoaded])
 
   // Keep the cache in step with local changes (a listing marked sold or
   // removed), so leaving and returning never shows older data than you just saw.
@@ -694,9 +718,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     setViewingImage(false)
   }, [selectedListing?.id])
 
-  async function fetchListings(showLoading = true) {
-    const fetchScope = scope
-    if (showLoading) setLoading(true)
+  // Unsold, visible listings for the campus tab on screen, newest first.
+  function listingsQuery() {
     let query = supabase
       .from('marketplace_listings')
       .select(listingFields())
@@ -709,19 +732,47 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
       if (myRegion) query = query.or(`shared_all.eq.true,region.eq."${myRegion}"`)
       else query = query.eq('shared_all', true)
     } else if (myRegion) query = query.eq('region', myRegion)
-    const { data, error } = await query
-    if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchListings(showLoading) }
-    if (error && waColumnOk && isWaColumnError(error)) { waColumnOk = false; return fetchListings(showLoading) }
+    return query
+  }
+
+  // A page from the current category, starting after `before` if given.
+  function pageQuery(limit, before) {
+    let query = listingsQuery().limit(limit)
+    if (activeCat !== 'all') query = query.eq('category', activeCat)
+    if (before) query = query.lt('created_at', before)
+    return query
+  }
+
+  async function fetchListings(showLoading = true, loaded = 0) {
+    const view = `${scope}:${activeCat}`
+    viewRef.current = view
+    const limit = Math.max(MART_PAGE, loaded)
+    if (showLoading) setLoading(true)
+    const { data, error } = await pageQuery(limit)
+    if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchListings(showLoading, loaded) }
+    if (error && waColumnOk && isWaColumnError(error)) { waColumnOk = false; return fetchListings(showLoading, loaded) }
     if (error) console.error('Fetch error:', error.message)
+    if (data) cacheSet(keyListings(view), data)
+    // Only touch the screen if the person is still on the view this was for.
+    if (viewRef.current !== view) return
     if (data) {
-      cacheSet(keyListings(fetchScope), data)
-      // Only touch the screen if the person is still on the tab this was for.
-      if (fetchScope === scopeRef.current) {
-        listingsScopeRef.current = fetchScope
-        setListings(data)
-      }
+      listingsScopeRef.current = view
+      setListings(data)
+      setHasMore(data.length >= limit)
     }
-    if (showLoading && fetchScope === scopeRef.current) setLoading(false)
+    setLoading(false)
+  }
+
+  async function loadMore() {
+    if (loadingMore || listings.length === 0) return
+    const view = `${scope}:${activeCat}`
+    setLoadingMore(true)
+    const { data, error } = await pageQuery(MART_PAGE, listings[listings.length - 1].created_at)
+    setLoadingMore(false)
+    if (error) console.error('Load more error:', error.message)
+    if (!data || viewRef.current !== view) return
+    setListings(prev => [...prev, ...data])
+    setHasMore(data.length >= MART_PAGE)
   }
 
   async function handleImageSelect(e) {
@@ -851,6 +902,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
   function handleListingSold(listingId) {
     setListings(prev => prev.filter(l => l.id !== listingId))
+    setSearchPool(prev => prev && prev.filter(l => l.id !== listingId))
     if (selectedListing?.id === listingId) setSelectedListing(null)
   }
 
@@ -975,7 +1027,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
   const searchTokens = wordsOf(search)
-  let filtered = listings.filter(l => activeCat === 'all' || l.category === activeCat)
+  let filtered = (searching ? searchPool || listings : listings).filter(l => activeCat === 'all' || l.category === activeCat)
   if (searchTokens.length > 0) {
     // Best matches first; ties keep the original (newest-first) order.
     filtered = filtered
@@ -1300,7 +1352,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             fontFamily: "'Baloo 2', -apple-system, BlinkMacSystemFont, sans-serif",
             fontSize: '26px',
             fontWeight: 800,
-            letterSpacing: '-0.4px',
+            letterSpacing: '-0.4px', lineHeight: 1.35,
             background: 'linear-gradient(120deg, #7C3AED 0%, #A855F7 45%, #C084FC 100%)',
             WebkitBackgroundClip: 'text',
             backgroundClip: 'text',
@@ -1871,6 +1923,13 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                 )
               })}
             </div>
+            {hasMore && !searching && (
+              <div style={{ textAlign: 'center', padding: '0 20px 20px' }}>
+                <button onClick={loadMore} disabled={loadingMore} style={{ padding: '10px 22px', borderRadius: 12, border: '1px solid var(--app-border-soft)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: 13 }}>
+                  {loadingMore ? 'Loading…' : 'Load more'}
+                </button>
+              </div>
+            )}
           </>
         )}
 

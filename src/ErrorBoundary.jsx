@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { reportError } from './reportError'
 
 // Without this, one crash or a screen that fails to download leaves a blank page.
 export default class ErrorBoundary extends Component {
@@ -10,6 +11,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('App crashed:', error, info?.componentStack)
+    reportError(error, 'screen crash')
   }
 
   render() {
