@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -1326,7 +1327,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           )}
         </AnimatePresence>
 
-        <AnimatePresence>
+        {createPortal(
+      <AnimatePresence>
           {deleteFailedNotice && (
             <InfoSheet
               title="Couldn't delete"
@@ -1334,7 +1336,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
               onClose={() => setDeleteFailedNotice(false)}
             />
           )}
-        </AnimatePresence>
+        </AnimatePresence>,
+      document.body
+      )}
       </div>
     )
   }
@@ -1377,6 +1381,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           right: '16px',
           bottom: '28px',
           transform: 'translateZ(0)', willChange: 'transform',
+                fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
           width: '54px', height: '54px', borderRadius: '50%',
           background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)', color: '#fff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1405,6 +1410,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
             <motion.div
               className="app-col"
+              data-page="polymart"
               key="polymart-composer-panel"
               // Rises from the bottom like an iOS sheet: quick start, long soft
               // landing. Leaves a little faster than it arrived.
