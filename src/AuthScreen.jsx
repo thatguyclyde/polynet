@@ -522,6 +522,7 @@ function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
         fontSize: '12.5px', lineHeight: 1.6, color: 'var(--text-muted)',
       }}>
         PolyNet is a student community for campuses across Zimbabwe. Find people by their skills, buy and sell in a peer marketplace, chat directly, and see what is happening on your campus, all in one place.
+        <a href="/about.html" style={{ color: 'var(--app-accent)', fontWeight: 700 }}>About PolyNet</a>
       </p>
 
       <AnimatePresence>
