@@ -12,20 +12,20 @@
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
   /* PolyNet app tokens (light) */
-  --page-bg: #faf8ff;
-  --card-bg: #ffffff;
-  --nav-bg: rgba(255, 255, 255, 0.96);
+  --page-bg: #ebe8f2;
+  --card-bg: #faf9fd;
+  --nav-bg: rgba(250, 249, 253, 0.96);
   --text-strong: #1f1635;
-  --text-muted: #8b7aa6;
-  --text-body: #4b5563;
+  --text-muted: #635780;
+  --text-body: #3b4350;
   --app-accent: #7c3aed;
-  --app-accent-soft: #f3ebff;
-  --app-border: #f1ebff;
-  --app-border-soft: #efe7ff;
-  --input-bg: #fcfbff;
-  --danger: #ef4444;
-  --success: #16a34a;
-  --shadow-card: 0 8px 28px rgba(124, 58, 237, 0.05);
+  --app-accent-soft: #e8ddfb;
+  --app-border: #d9d1ea;
+  --app-border-soft: #e0d9ef;
+  --input-bg: #f1eff7;
+  --danger: #d32f2f;
+  --success: #12783a;
+  --shadow-card: 0 4px 16px rgba(46, 26, 92, 0.09);
   --shadow-accent: 0 4px 20px rgba(124, 58, 237, 0.3);
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
