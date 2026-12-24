@@ -689,7 +689,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
             style={{ textAlign: 'center', padding: '70px 30px' }}
           >
             <Icon name="search" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No one found with that skill yet</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No one has this skill listed yet. Try another word.</p>
             <p
               onClick={() => setQuery('')}
               style={{ color: 'var(--app-accent)', fontSize: '12.5px', fontWeight: 700, margin: '10px 0 0', cursor: 'pointer' }}
@@ -781,7 +781,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                       )}
                     </div>
 
-                    {/* Year of study + department, on one tidy line */}
+                    {/* Year of study and campus; the course has its own line below */}
                     {(r.year || r.department || r.region) && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '5px', minWidth: 0 }}>
                         {r.year && (
@@ -802,12 +802,11 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                             {r.region}
                           </span>
                         )}
-                        {r.department && (
-                          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-muted)' }}>
-                            {r.department}
-                          </span>
-                        )}
                       </div>
+                    )}
+
+                    {r.department && (
+                      <div style={{ marginTop: '5px', fontSize: '12px', color: 'var(--text-muted)' }}>{r.department}</div>
                     )}
 
                     {/* Skills, matched one highlighted */}

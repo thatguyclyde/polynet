@@ -27,7 +27,7 @@ const STEPS = [
   {
     key: 'feed',
     eyebrow: 'Feed',
-    title: "See what's happening at Poly",
+    title: "See what's happening on campus",
     desc: 'Catch shoutouts, events and updates from across campus, and join in with likes and comments.',
     accent: '#ED4956',
   },

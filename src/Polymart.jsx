@@ -469,7 +469,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
             ) : listings.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '50px 20px' }}>
                 <Icon name="shoppingBag" size={32} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '10px' }} />
-                <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>You haven't listed anything yet.</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>Your stall is empty. List your first item.</p>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
@@ -1014,13 +1014,14 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           padding: '16px 20px', background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)',
           display: 'flex', alignItems: 'center', gap: '12px', position: 'sticky', top: 0, zIndex: 10,
         }}>
-          <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-strong)', flex: 1 }}>Listing details</span>
-          <div
+          <button
+            type="button" aria-label="Back"
             onClick={() => { setSelectedListing(null); setOpeningChat(false) }}
-            style={{ cursor: 'pointer', color: 'var(--app-accent)', fontWeight: 700, fontSize: '14px' }}
+            style={{ background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: 'var(--text-strong)', display: 'flex' }}
           >
-            Back
-          </div>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+          </button>
+          <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text-strong)', flex: 1 }}>Listing details</span>
         </div>
 
         {l.hidden && (
@@ -1777,7 +1778,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             {filtered.length === 0 && (
               <div style={{ textAlign: 'center', padding: '80px 30px' }}>
                 <Icon name="shoppingBag" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No listings found</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Nothing here yet. Got something to sell?</p>
               </div>
             )}
 

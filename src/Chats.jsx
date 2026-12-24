@@ -751,7 +751,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
           <div style={{ marginBottom: '12px', opacity: 0.35, color: 'var(--app-accent)' }}>
             <Icon name="inbox" size={32} />
           </div>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No conversations yet</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No chats yet. Find someone in Skills and say hello.</p>
         </div>
       ) : (
         <div style={{ padding: '4px 12px' }}>
@@ -776,7 +776,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
                 onTouchEnd={handlePressEnd}
                 style={{
                   display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 8px', cursor: 'pointer',
-                  borderBottom: isLast ? 'none' : `1px solid ${CHAT_BORDER_PURPLE}`,
+                  borderBottom: isLast ? 'none' : '1px solid var(--app-border-soft)',
                   userSelect: 'none', WebkitUserSelect: 'none',
                 }}
               >
@@ -1408,10 +1408,10 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       }}>
         {/* Wallpaper: a soft accent wash, a faint doodle pattern (chat, star,
             cap, heart, bolt — painted in the accent colour through a mask so
-            it follows light/dark theme), and the PolyNet mark. */}
+            it follows light/dark theme), */}
         <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
           {/* The doodles are painted in the accent colour through a mask and
-              kept very faint, like the PolyNet mark, so they sit quietly
+              kept very faint, so they sit quietly
               behind the messages instead of drawing the eye. */}
           <div style={{
             position: 'absolute', inset: 0, background: 'var(--app-accent)', opacity: 0.06,
@@ -1420,11 +1420,6 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
             WebkitMaskPosition: 'center top', maskPosition: 'center top',
             WebkitMaskRepeat: 'repeat', maskRepeat: 'repeat',
           }} />
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ fontFamily: "'Baloo 2', sans-serif", fontWeight: 800, fontSize: '52px', color: 'var(--app-accent)', opacity: 0.06, whiteSpace: 'nowrap' }}>
-              PolyNet
-            </span>
-          </div>
         </div>
 
         <div

@@ -11,13 +11,19 @@ const App = lazy(() => import('./App.jsx'))
 
 enableExitGuard() // installed app: "press back again to exit"
 
+// Keep the first logo on screen while the app code loads, so it never blinks out.
+const preSplash = document.getElementById('pre-splash')?.outerHTML
+const loading = preSplash
+  ? <div dangerouslySetInnerHTML={{ __html: preSplash }} />
+  : <div style={{ minHeight: '100vh', background: 'var(--page-bg)' }} />
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ThemeProvider>
       <MotionConfig reducedMotion="user">
         <ConnectionBanner />
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--page-bg)' }} /> }>
+          <Suspense fallback={loading}>
             <App />
           </Suspense>
         </ErrorBoundary>

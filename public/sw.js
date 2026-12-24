@@ -62,10 +62,24 @@ async function appFile(request) {
   return res
 }
 
+async function fontFile(request) {
+  const cache = await caches.open('polynet-fonts')
+  const saved = await cache.match(request)
+  if (saved) return saved
+  const res = await fetch(request)
+  if (res.ok || res.type === 'opaque') await cache.put(request, res.clone()).catch(() => {})
+  return res
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
-  // Supabase, fonts and uploads go straight to the network, untouched.
+  // Fonts are kept once loaded, so the logo keeps its look offline.
+  if (request.method === 'GET' && (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com')) {
+    event.respondWith(fontFile(request))
+    return
+  }
+  // Supabase and uploads go straight to the network, untouched.
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
   if (request.mode === 'navigate') {

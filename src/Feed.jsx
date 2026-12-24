@@ -1366,7 +1366,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
         <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: '90px' }}>
           {filteredPosts.length === 0 && (
             <div style={{ textAlign: 'center', padding: '70px 30px' }}>
-              <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{kindFilter === 'all' ? 'No posts here yet' : `No ${activeFilterOpt.title} posts yet`}</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{kindFilter === 'all' ? 'It’s quiet here. Be the first to post.' : `No ${activeFilterOpt.title} posts yet. Start one.`}</p>
             </div>
           )}
           {filteredPosts.map(post => {
