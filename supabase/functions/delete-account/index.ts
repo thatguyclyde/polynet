@@ -33,26 +33,6 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Rows owned by the person, removed best-effort (a missing table or column
-// is logged and skipped so one mismatch can't block the deletion).
-const OWNED_ROWS: [string, string][] = [
-  ["chat_messages", "sender_id"],
-  ["conversations", "buyer_id"],
-  ["conversations", "seller_id"],
-  ["post_likes", "user_id"],
-  ["feed_comments", "author_id"],
-  ["feed_posts", "author_id"],
-  ["marketplace_listings", "seller_id"],
-  ["notifications", "user_id"],
-  ["push_subscriptions", "user_id"],
-  ["blocked_users", "blocker_id"],
-  ["blocked_users", "blocked_id"],
-  ["reports", "reporter_id"],
-  ["storage_usage", "user_id"],
-  ["account_deletion_requests", "user_id"],
-  ["skills", "user_id"],
-];
-
 const BUCKETS = ["avatars", "post-images", "marketplace-images"];
 
 Deno.serve(async (req) => {
@@ -82,25 +62,30 @@ Deno.serve(async (req) => {
     return json({ error: "Admin accounts can't be deleted from the app." }, 403);
   }
 
-  // 1) Their uploaded files (avatar, post photos, listing photos).
-  for (const bucket of BUCKETS) {
-    try {
-      const { data: files } = await admin.storage.from(bucket).list(uid, { limit: 1000 });
-      if (files && files.length > 0) {
-        await admin.storage.from(bucket).remove(files.map((f) => `${uid}/${f.name}`));
-      }
-    } catch (e) {
-      console.error(`Could not clear ${bucket}:`, (e as Error).message);
-    }
+  // 1) Their rows, in one transaction: all removed, or none.
+  const { error: dataErr } = await admin.rpc("polynet_delete_user_data", { p_uid: uid });
+  if (dataErr) {
+    console.error("Could not delete data:", dataErr.message);
+    return json({ error: "Could not delete the account. Please try again." }, 500);
   }
 
-  // 2) Their rows.
-  for (const [table, column] of OWNED_ROWS) {
-    const { error } = await admin.from(table).delete().eq(column, uid);
-    if (error) console.log(`Skipped ${table}.${column}:`, error.message);
+  // 2) Their uploaded files. On failure, keep the login so they can retry.
+  for (const bucket of BUCKETS) {
+    for (;;) {
+      const { data: files, error: listErr } = await admin.storage.from(bucket).list(uid, { limit: 100 });
+      if (listErr) {
+        console.error(`Could not list ${bucket}:`, listErr.message);
+        return json({ error: "Could not delete the account. Please try again." }, 500);
+      }
+      if (!files || files.length === 0) break;
+      const { data: removed, error: removeErr } = await admin.storage
+        .from(bucket).remove(files.map((f) => `${uid}/${f.name}`));
+      if (removeErr || !removed?.length) {
+        console.error(`Could not clear ${bucket}:`, removeErr?.message);
+        return json({ error: "Could not delete the account. Please try again." }, 500);
+      }
+    }
   }
-  const { error: profileErr } = await admin.from("profiles").delete().eq("id", uid);
-  if (profileErr) console.log("Profile row:", profileErr.message);
 
   // 3) Their login. Without this they could still sign in.
   const { error: deleteErr } = await admin.auth.admin.deleteUser(uid);
