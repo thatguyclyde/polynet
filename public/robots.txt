@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://polynet.co.zw/sitemap.xml
