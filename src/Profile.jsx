@@ -1158,7 +1158,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
           boxShadow: '0 10px 32px rgba(124,58,237,0.28)',
           background: 'var(--card-bg)',
         }}>
-          <div style={{ padding: '28px 18px 20px', textAlign: 'center' }}>
+          <div style={{ padding: '20px 16px 16px', textAlign: 'center' }}>
             <label style={{ position: 'relative', cursor: 'pointer', display: 'inline-block' }}>
               <motion.div
                 onClick={handleAvatarTap}
@@ -1221,7 +1221,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                 )}
 
                 {whatsapp && (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '6px', fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', marginTop: '6px', fontSize: '12.5px', color: 'var(--text-muted)' }}>
                     <Icon name="whatsapp" size={13} color={WHATSAPP_GREEN} />
                     {whatsapp}
                   </div>
@@ -1230,8 +1230,8 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                 <button
                   onClick={() => setEditMode(true)}
                   style={{
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                    margin: '18px auto 0', padding: '9px 18px', borderRadius: '999px', border: 'none',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                    width: '100%', margin: '12px 0 0', padding: '10px 18px', borderRadius: '999px', border: 'none',
                     background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
                     boxShadow: 'var(--shadow-accent)',
                   }}
