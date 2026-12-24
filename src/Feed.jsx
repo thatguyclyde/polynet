@@ -504,6 +504,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
   const [loading, setLoading] = useState(!init.posts)
   const [reachedEnd, setReachedEnd] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [moreError, setMoreError] = useState(false)
   const [myAvatar, setMyAvatar] = useState(init.profile?.avatar ?? null)
   const [myRegion, setMyRegion] = useState(init.profile?.region ?? null)
@@ -755,7 +756,9 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     const limit = Math.max(FEED_PAGE, loaded)
     if (showLoading) setLoading(true)
     const query = feedQuery(fetchKind).limit(limit)
+    if (!showLoading) setRefreshing(true)
     const { data, error } = await query
+    setRefreshing(false)
     if (error && kindColumnOk && isKindColumnError(error)) { kindColumnOk = false; return fetchPosts(showLoading, loaded) }
     if (error && hiddenColumnOk && isHiddenColumnError(error)) { hiddenColumnOk = false; return fetchPosts(showLoading, loaded) }
 
@@ -1257,6 +1260,11 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
           </h1>
           <RotatingTagline color={headerSubtitleColor} />
         </div>
+        {refreshing && (
+          <div role="status" style={{ position: 'absolute', right: 20, bottom: 4, fontSize: 11, fontWeight: 600, color: '#A855F7' }}>
+            Updating…
+          </div>
+        )}
       </div>
 
       {/* Content sits under the fixed title via a simple paddingTop match

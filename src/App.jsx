@@ -4,7 +4,7 @@ import { Home, Handshake, Store, MessageCircle, UserCircle, WifiOff } from 'luci
 import { supabase } from './supabase'
 import { isExpiredAuthError, recoverExpiredSession } from './authRecovery'
 import { fetchNotifications, markNotificationsRead } from './notifications'
-import { clearCache } from './screenCache'
+import { clearCache, cacheGet, cacheSet, cacheReady } from './screenCache'
 import { useLive, myConversations } from './UseLive'
 import SplashScreen from './SplashScreen'
 import AuthScreen from './AuthScreen'
@@ -132,6 +132,16 @@ function notificationText(n) {
   return n.content
 }
 
+// The login Supabase keeps on the phone. Used only when it can't be refreshed
+// for lack of signal; Supabase deletes it itself if it is really invalid.
+function storedSession() {
+  try {
+    const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))
+    const saved = key && JSON.parse(localStorage.getItem(key))
+    return saved?.user ? saved : null
+  } catch { return null }
+}
+
 function App() {
   // Show the splash only once per browser-tab session, so reloading the page
   // goes straight back into the app instead of replaying it.
@@ -254,6 +264,19 @@ function App() {
       setChecking(false)
       return
     }
+    // Open straight away from what we saved last time, then check again below.
+    await cacheReady
+    const gateKey = `${userSession.user.id}:app:gate`
+    const gate = cacheGet(gateKey)?.data
+    if (gate) {
+      setIsAdminUser(gate.isAdmin)
+      setOnboarded(true)
+      setHasSeenWalkthrough(gate.seenWalkthrough)
+      setTermsAccepted(gate.terms)
+      if (gate.avatar) setMyAvatar(gate.avatar)
+      setNetworkError(false)
+      setChecking(false)
+    }
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -277,6 +300,7 @@ function App() {
       setHasSeenWalkthrough(!!data?.has_seen_walkthrough)
       setTermsAccepted(!!data?.terms_accepted)
       if (data?.avatar_url) setMyAvatar(data.avatar_url)
+      if (complete) cacheSet(gateKey, { isAdmin, seenWalkthrough: !!data.has_seen_walkthrough, terms: !!data.terms_accepted, avatar: data.avatar_url })
     } catch (err) {
       if (isExpiredAuthError(err)) {
         console.warn('Detected expired Supabase session; clearing it and returning to auth.')
@@ -295,7 +319,7 @@ function App() {
       // A genuine failure (no connection, DNS, etc.) — do NOT assume
       // "not onboarded". Surface a real network error screen instead.
       console.error('Error fetching profile:', err)
-      setNetworkError(true)
+      if (!gate) setNetworkError(true)
     } finally {
       setChecking(false)
     }
@@ -306,7 +330,12 @@ function App() {
   // session already exists, on subscribe). No separate manual getSession()
   // call, so there's no race between two competing resolutions.
   useEffect(() => {
-    const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
+    // No signal at launch: don't wait for Supabase to give up refreshing.
+    const offline = !navigator.onLine && storedSession()
+    if (offline) { setSession(offline); checkUserProfile(offline) }
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, authSession) => {
+      const newSession = authSession || (event !== 'SIGNED_OUT' ? storedSession() : null)
       setSession(newSession)
 
       // Stop this phone receiving the previous person's alerts after sign-out.
@@ -340,8 +369,11 @@ function App() {
         // Re-gate rendering behind the loading screen until we actually know
         // the real onboarding status — otherwise a stale `onboarded` value
         // left over from a previous session can flash the wrong screen.
-        setChecking(true)
-        checkUserProfile(newSession)
+        // (Not needed if this person's screens were saved: no blank flash.)
+        cacheReady.then(() => {
+          if (!cacheGet(`${newSession.user.id}:app:gate`)) setChecking(true)
+          checkUserProfile(newSession)
+        })
       } else {
         // Reset to "unknown" rather than false — false previously caused
         // Onboarding to flash on the NEXT login, because `session &&
@@ -349,7 +381,7 @@ function App() {
         // to run and correct it.
         // Also drop every saved screen, so the next person to sign in on this
         // phone can never see the previous person's saved data.
-        clearCache()
+        if (event === 'SIGNED_OUT') clearCache()
         try { sessionStorage.removeItem('polynet_tab') } catch {}
         try { sessionStorage.removeItem('polynet_profile_open') } catch {}
         setPageRaw('feed')
