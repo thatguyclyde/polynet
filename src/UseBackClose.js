@@ -13,18 +13,13 @@ import { useEffect, useRef } from 'react'
  *
  * How it works (all layers share ONE tracker, so they cooperate):
  * - Every open layer is added to a shared stack, oldest first.
- * - While the stack is not empty, exactly one extra history entry (a
- *   "sentinel") sits on top of the browser history.
- * - Back pops the sentinel. We then close ONLY the newest layer. If other
- *   layers are still open, a fresh sentinel is pushed so the next back press
- *   closes the next one.
- * - If a layer is closed by the app itself (X button, tapping outside, Cancel),
- *   it simply leaves the stack. When the stack becomes empty, the unused
- *   sentinel is removed with history.back() (its popstate is ignored), so no
- *   phantom "dead" back presses build up.
- * - Changes are reconciled one tick later, so closing one layer and opening
- *   another in the same moment (e.g. sheet -> next sheet) causes no history
- *   churn.
+ * - Each layer gets its own history entry, numbered by depth.
+ * - Back pops one entry, and we close the layers above the new depth.
+ * - If the app closes a layer itself (X button, Cancel), we remove its unused
+ *   entry with history.go(), and ignore the popstate that causes.
+ * - Entries are only added right after a tap or key press. Chrome on Android
+ *   skips entries added without one, which made back work only sometimes.
+ *   So we never add entries from a timer or while handling a back press.
  *
  * In the installed Android app, enableExitGuard() (called from main.jsx) also
  * asks for a second back press before the app closes.
@@ -33,16 +28,19 @@ import { useEffect, useRef } from 'react'
  */
 
 const stack = []            // open layers, oldest first: { key, close }
-let sentinelPushed = false  // is our extra history entry currently on top?
-let ignorePops = 0          // popstates caused by our own history.back()
+let depth = 0               // how many layer entries are in history
+let ignorePops = 0          // popstates caused by our own history.go()
 let reconcileTimer = null
 let listening = false
 
+// True only just after a tap or key press (always true on older browsers).
+const canPush = () => !navigator.userActivation || navigator.userActivation.isActive
+
 // ---- "Press back again to exit" (installed Android app only) -----------------
-// History while armed: [root] [guard] [sentinel, only while a layer is open].
+// History while armed: [root] [guard] [one entry per open layer].
 // Back on Home pops the guard and shows a hint. A second back within
-// EXIT_WINDOW_MS has nothing left to pop, so Android closes the app. Otherwise
-// the guard is put back.
+// EXIT_WINDOW_MS has nothing left to pop, so Android closes the app. The guard
+// is put back at the next tap.
 const EXIT_WINDOW_MS = 2000
 let guardEnabled = false
 let guardPushed = false
@@ -75,15 +73,33 @@ function endExitWindow() {
 }
 
 function armGuard() {
-  if (!guardEnabled || guardPushed || sentinelPushed) return
-  // Chrome skips history entries added before the person has touched the page.
-  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return
+  if (!guardEnabled || guardPushed || depth > 0 || !canPush()) return
   try {
-    window.history.replaceState({ ...window.history.state, polynetRoot: true }, '')
-    window.history.pushState({ polynetExitGuard: true }, '')
+    window.history.replaceState({ ...window.history.state, polynetRoot: true, polynetDepth: undefined }, '')
+    window.history.pushState({ polynetDepth: 0, guarded: true }, '')
     guardPushed = true
     endExitWindow()
   } catch (e) { /* history not available */ }
+}
+
+// Adds a history entry for every open layer that doesn't have one yet.
+function pushLayers() {
+  if (!canPush()) return // the next tap will try again
+  armGuard() // the guard must sit underneath
+  try {
+    if (depth === 0 && window.history.state?.polynetDepth === undefined) {
+      window.history.replaceState({ ...window.history.state, polynetDepth: 0 }, '')
+    }
+    while (depth < stack.length) {
+      window.history.pushState({ polynetDepth: depth + 1, guarded: guardPushed }, '')
+      depth++
+    }
+  } catch (e) { /* history not available: back button just won't close layers */ }
+}
+
+function onGesture() {
+  if (stack.length > depth) pushLayers()
+  else armGuard()
 }
 
 export function enableExitGuard() {
@@ -91,21 +107,10 @@ export function enableExitGuard() {
   guardEnabled = true
   // After a reload the entries are still there: don't add them twice.
   const state = window.history.state
-  sentinelPushed = !!state?.polynetBackLayer
-  guardPushed = !!(state?.polynetExitGuard || state?.guarded)
+  depth = state?.polynetDepth || 0
+  guardPushed = !!state?.guarded
   ensureListener()
-  for (const type of ['pointerup', 'touchend', 'keydown']) {
-    window.addEventListener(type, armGuard, true)
-  }
-  if (sentinelPushed) schedule(100) // drop it if nothing reopens a layer
-}
-
-function pushSentinel() {
-  armGuard() // the guard must sit underneath the sentinel
-  try {
-    window.history.pushState({ polynetBackLayer: true, guarded: guardPushed }, '')
-    sentinelPushed = true
-  } catch (e) { /* history not available: back button just won't close layers */ }
+  if (depth > 0) schedule(100) // drop them if nothing reopens a layer
 }
 
 // While any popup/sheet/viewer is open, freeze the page scrolling behind it
@@ -122,16 +127,15 @@ function applyScrollLock() {
 function reconcile() {
   reconcileTimer = null
   applyScrollLock()
-  // A history.back() of ours is still in flight; wait for it to land first.
+  // A history.go() of ours is still in flight; wait for it to land first.
   if (ignorePops > 0) { schedule(40); return }
-  if (stack.length > 0 && !sentinelPushed) {
-    pushSentinel()
-  } else if (stack.length === 0 && sentinelPushed) {
-    sentinelPushed = false
+  if (stack.length > depth) {
+    pushLayers()
+  } else if (stack.length < depth) {
+    const extra = depth - stack.length
+    depth = stack.length
     ignorePops++
-    try { window.history.back() } catch (e) { ignorePops = 0 }
-  } else if (stack.length === 0 && exitTimer === null) {
-    armGuard()
+    try { window.history.go(-extra) } catch (e) { ignorePops = 0 }
   }
 }
 
@@ -143,25 +147,32 @@ function schedule(delay = 0) {
 
 function onPopState(event) {
   if (ignorePops > 0) { ignorePops--; schedule(); return }
-  if (sentinelPushed) {
-    sentinelPushed = false
-    const top = stack.pop()     // newest layer only
-    if (top) top.close()
-    if (stack.length > 0) pushSentinel() // more layers open: arm the next back press
-    else schedule()
+  // Back on Home with nothing open: the guard has just been popped.
+  if (guardPushed && event.state?.polynetRoot && event.state.polynetDepth === undefined) {
+    guardPushed = false
+    depth = 0
+    stack.splice(0).reverse().forEach(l => l.close())
+    showToast()
+    exitTimer = setTimeout(endExitWindow, EXIT_WINDOW_MS)
     return
   }
-  // Back on Home with nothing open: the guard has just been popped.
-  if (guardPushed && event.state?.polynetRoot) {
-    guardPushed = false
-    showToast()
-    exitTimer = setTimeout(() => { endExitWindow(); armGuard() }, EXIT_WINDOW_MS)
+  const to = event.state?.polynetDepth
+  if (to === undefined) return // not one of our entries (e.g. a #post- link)
+  if (to < depth) {
+    depth = to
+    while (stack.length > to) stack.pop().close() // newest first
+  } else {
+    depth = to // moved forward: the extra entries get trimmed
   }
+  schedule()
 }
 
 function ensureListener() {
   if (listening || typeof window === 'undefined') return
   window.addEventListener('popstate', onPopState)
+  for (const type of ['pointerup', 'touchend', 'keydown']) {
+    window.addEventListener(type, onGesture, true)
+  }
   listening = true
 }
 
