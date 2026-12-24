@@ -1231,7 +1231,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
                   onClick={() => setEditMode(true)}
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                    width: '100%', margin: '12px 0 0', padding: '10px 18px', borderRadius: '999px', border: 'none',
+                    width: 'fit-content', margin: '12px auto 0', padding: '9px 18px', borderRadius: '999px', border: 'none',
                     background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
                     boxShadow: 'var(--shadow-accent)',
                   }}
