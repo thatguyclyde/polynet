@@ -10,20 +10,39 @@
 <meta name="theme-color" content="#7C3AED">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://polynet.co.zw/#organization", "name": "PolyNet", "url": "https://polynet.co.zw/", "logo": "https://polynet.co.zw/icons/icon-512.png", "founder": {"@id": "https://polynet.co.zw/about.html#founder"}}, {"@type": "Person", "@id": "https://polynet.co.zw/about.html#founder", "name": "Clyde Takunda Chiruka", "jobTitle": "Founder of PolyNet", "url": "https://polynet.co.zw/about.html"}, {"@type": "WebSite", "@id": "https://polynet.co.zw/#website", "name": "PolyNet", "url": "https://polynet.co.zw/", "publisher": {"@id": "https://polynet.co.zw/#organization"}}]}</script>
 <style>
-:root{--bg:#ebe8f2;--card:#faf9fd;--text:#1f1635;--accent:#7c3aed}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#121214;--text:#f5f3ff;--accent:#c084fc}}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif}
-main{max-width:640px;margin:32px auto;padding:24px;background:var(--card);border-radius:18px}
-h1,h2,a{color:var(--accent)}
+:root{--bg:#ebe8f2;--card:#faf9fd;--text:#1f1635;--body:#3b4350;--muted:#635780;--line:#d9d1ea;--accent:#6d28d9}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#121214;--text:#f5f3ff;--body:#d1d1d6;--muted:#a79db8;--line:#262629;--accent:#c084fc}}
+body{margin:0;background:var(--bg);color:var(--body);font:400 15px/1.75 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px}
+article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px}
+h1{margin:0 0 4px;color:var(--text);font-size:26px;font-weight:600;letter-spacing:-.01em}
+h2{margin:28px 0 8px;padding-top:20px;border-top:1px solid var(--line);color:var(--text);font-size:16px;font-weight:600}
+p,ul{margin:0 0 12px}ul{padding-left:18px}
+.lead{color:var(--muted)}
+a{color:var(--accent);text-underline-offset:3px}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 </style>
 </head>
 <body>
 <main>
+<article>
 <h1>About PolyNet</h1>
-<p>PolyNet is a student community for campuses across Zimbabwe. Find people by their skills, buy and sell in a peer marketplace, chat directly, and see what is happening on your campus.</p>
+<p class="lead">Zimbabwe’s campus network</p>
+<p>PolyNet is a student community for campuses across Zimbabwe. It brings skills, trade, conversation and campus news together in one place.</p>
+<h2>What you can do</h2>
+<ul>
+<li>Find fellow students by their skills, from design and catering to electrical work.</li>
+<li>Buy and sell in PolyMart, the student marketplace.</li>
+<li>Chat directly with other students.</li>
+<li>See what is happening on your campus.</li>
+</ul>
+<h2>Safety</h2>
+<p>New conversations start as message requests. You can block other users and report posts, listings or chats for review. Always take care when arranging meetings or payments.</p>
 <h2>Founder</h2>
-<p>PolyNet was founded by <strong>Clyde Takunda Chiruka</strong>.</p>
-<p><a href="/">Open PolyNet</a></p>
+<p>PolyNet was founded by Clyde Takunda Chiruka.</p>
+<p><a href="/">Back to PolyNet</a></p>
+</article>
+<footer>© 2026 PolyNet. All rights reserved.</footer>
 </main>
 </body>
 </html>
