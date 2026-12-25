@@ -369,12 +369,40 @@ async function insertListingReferenceIfNeeded(conversationId, myId, listingId, l
   }).eq('id', conversationId)
 }
 
+// Marks a chat started from Skills, so the other person can see it is a
+// request for their service. Added once per skill in each conversation.
+async function insertServiceRequestIfNeeded(conversationId, myId, title) {
+  const { data: existing, error: checkErr } = await supabase
+    .from('chat_messages')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .eq('ref_listing_title', title)
+    .limit(1)
+  if (checkErr || existing?.length) return
+
+  const { error } = await supabase.from('chat_messages').insert({
+    conversation_id: conversationId,
+    sender_id: myId,
+    content: '',
+    ref_listing_title: title,
+  })
+  if (error) {
+    console.error('Error inserting service request:', error.message)
+    return
+  }
+  await supabase.from('conversations').update({
+    last_message: title,
+    last_message_at: new Date().toISOString(),
+    last_sender_id: myId,
+  }).eq('id', conversationId)
+}
+
 // Creates a conversation, and gracefully recovers if a race condition means
 // one was created by a concurrent request a split second earlier — the
 // unique DB index guarantees only one row per pair can ever exist, so on
 // conflict we just re-fetch and use that instead of erroring out.
 async function findOrCreateConversation(session, pendingChat) {
-  const { listingId = null, sellerId, sellerName, sellerAvatar = null, listingImage = null, listingTitle = null } = pendingChat
+  const { listingId = null, sellerId, sellerName, sellerAvatar = null, listingImage = null, listingTitle = null, serviceTitle = null } = pendingChat
   const myId = session.user.id
   const isSelfChat = sellerId === myId
 
@@ -421,6 +449,9 @@ async function findOrCreateConversation(session, pendingChat) {
 
   if (listingId) {
     await insertListingReferenceIfNeeded(conversation.id, myId, listingId, listingTitle, listingImage)
+  }
+  if (serviceTitle && !isSelfChat) {
+    await insertServiceRequestIfNeeded(conversation.id, myId, serviceTitle)
   }
 
   return {
@@ -1449,11 +1480,12 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
               const prev = messages[i - 1]
               const next = messages[i + 1]
               const mine = m.sender_id === session.user.id
-              const hasRef = !!m.ref_listing_image
+              const isService = !!m.ref_listing_title?.startsWith('Service request')
+              const hasRef = !!m.ref_listing_image || isService
               const hasText = m.content && m.content.trim().length > 0
               const newDay = !prev || !sameDay(prev.created_at, m.created_at)
               const groupedWithPrev = !newDay && prev && prev.sender_id === m.sender_id && !hasRef
-              const groupedWithNext = next && sameDay(next.created_at, m.created_at) && next.sender_id === m.sender_id && !next.ref_listing_image
+              const groupedWithNext = next && sameDay(next.created_at, m.created_at) && next.sender_id === m.sender_id && !next.ref_listing_image && !next.ref_listing_title
               const showTime = !groupedWithNext || messageTime(next.created_at) !== messageTime(m.created_at)
               const r = 18, tight = 5
               const radius = mine
@@ -1473,11 +1505,17 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                       padding: '6px', borderRadius: '14px', background: 'var(--card-bg)',
                       border: '1px solid var(--app-border)', maxWidth: '75%',
                     }}>
-                      <img loading="lazy" decoding="async"
-                        src={m.ref_listing_image}
-                        alt={m.ref_listing_title || 'Listing'}
-                        style={{ width: '38px', height: '38px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
-                      />
+                      {isService ? (
+                        <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Icon name="handshake" size={18} color="var(--app-accent)" />
+                        </div>
+                      ) : (
+                        <img loading="lazy" decoding="async"
+                          src={m.ref_listing_image}
+                          alt={m.ref_listing_title || 'Listing'}
+                          style={{ width: '38px', height: '38px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
+                        />
+                      )}
                       <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-strong)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {m.ref_listing_title || 'Listing'}
                       </span>
