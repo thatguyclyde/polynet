@@ -556,6 +556,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
   const [actionSheetFor, setActionSheetFor] = useState(null)
   const [confirmDeleteChat, setConfirmDeleteChat] = useState(null)
   const [confirmBlockChat, setConfirmBlockChat] = useState(null)
+  const [blockedIds, setBlockedIds] = useState(() => new Set())
   const [reportChatTarget, setReportChatTarget] = useState(null)
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
   const [deleting, setDeleting] = useState(false)
@@ -601,6 +602,8 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
 
   async function fetchConversations(showLoading = true) {
     if (showLoading) setLoading(true)
+    supabase.from('blocked_users').select('blocked_id').eq('blocker_id', session.user.id)
+      .then(({ data: rows }) => { if (rows) setBlockedIds(new Set(rows.map(r => r.blocked_id))) })
     const { data, error } = await supabase
       .from('conversations')
       .select(`
@@ -728,9 +731,8 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       setInfoNotice({ title: 'Could not block user', body: 'Please try again.' })
       return
     }
-    const result = await deleteConversationVerified(c.id)
-    if (!result.ok) console.error('Blocked user but could not delete the conversation.')
-    setConversations(prev => prev.filter(x => x.id !== c.id))
+    // The chat stays, marked as blocked, so it can be undone.
+    setBlockedIds(prev => new Set(prev).add(otherUserId))
   }
 
   const blockTargetName = confirmBlockChat ? otherPartyOf(confirmBlockChat, session.user.id).otherName : ''
@@ -822,6 +824,9 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
                         {otherName}
                       </span>
                       {isOtherAdmin && <VerifiedBadge size={12} />}
+                      {blockedIds.has(isBuyer ? c.seller_id : c.buyer_id) && (
+                        <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--danger)', border: '1px solid var(--danger)', borderRadius: '6px', padding: '0 5px', flexShrink: 0 }}>Blocked</span>
+                      )}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                       {unread && (
@@ -848,7 +853,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             onDelete={() => { const c = actionSheetFor; setActionSheetFor(null); setConfirmDeleteChat(c) }}
             onReport={() => { const c = actionSheetFor; setActionSheetFor(null); setReportChatTarget(c) }}
             onBlock={() => { const c = actionSheetFor; setActionSheetFor(null); setConfirmBlockChat(c) }}
-            showBlock={actionSheetFor.buyer_id !== actionSheetFor.seller_id}
+            showBlock={actionSheetFor.buyer_id !== actionSheetFor.seller_id && !blockedIds.has(otherPartyOf(actionSheetFor, session.user.id).otherUserId)}
           />
         )}
       </AnimatePresence>
@@ -913,6 +918,19 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   const [confirmDeleteChatOpen, setConfirmDeleteChatOpen] = useState(false)
   const [confirmDeleteRequestOpen, setConfirmDeleteRequestOpen] = useState(false)
   const [confirmBlockOpen, setConfirmBlockOpen] = useState(false)
+  const [blockedByMe, setBlockedByMe] = useState(false)
+  useEffect(() => {
+    supabase.from('blocked_users').select('blocked_id')
+      .eq('blocker_id', session.user.id).eq('blocked_id', conversation.otherUserId).limit(1)
+      .then(({ data }) => setBlockedByMe(!!data?.length))
+  }, [conversation.otherUserId])
+
+  async function unblockUser() {
+    const { error } = await supabase.from('blocked_users').delete()
+      .eq('blocker_id', session.user.id).eq('blocked_id', conversation.otherUserId)
+    if (error) setInfoNotice({ title: 'Could not unblock', body: 'Please try again.' })
+    else setBlockedByMe(false)
+  }
   const [reportSheetOpen, setReportSheetOpen] = useState(false)
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
   const [deleteMessageId, setDeleteMessageId] = useState(null)
@@ -1204,6 +1222,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       console.error('Error sending message:', error.message)
       setMessages(prev => prev.filter(m => m.id !== tempId))
       setText(content) // keep the text so they can retry
+      setInfoNotice({ title: 'Message not sent', body: 'Your message could not be delivered.' })
       setSending(false)
       return
     }
@@ -1261,10 +1280,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       setInfoNotice({ title: 'Could not block user', body: 'Please try again.' })
       return
     }
-    const result = await deleteConversationVerified(conversation.id)
-    if (!result.ok) console.error('Blocked user but could not delete the conversation.')
-    onConversationDeleted?.()
-    onBack()
+    setBlockedByMe(true)
   }
 
   function openOtherProfile() {
@@ -1616,6 +1632,12 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
           position: 'fixed', bottom: `${keyboardOffset}px`, left: 0, right: 0, zIndex: 130,
         }}
       >
+        {blockedByMe ? (
+          <div role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '13px', color: 'var(--text-muted)' }}>
+            <span>You blocked {conversation.otherName}.</span>
+            <button onClick={unblockUser} style={{ padding: '8px 16px', borderRadius: '999px', border: '1px solid var(--app-accent)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>Unblock</button>
+          </div>
+        ) : (<>
         <input
           ref={inputRef}
           value={text}
@@ -1627,6 +1649,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         <button onClick={sendMessage} disabled={sending || !text.trim()} style={{ width: '44px', height: '44px', borderRadius: '50%', border: 'none', background: text.trim() ? 'var(--app-accent)' : 'var(--app-border-soft)', color: '#fff', cursor: text.trim() ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <Icon name="send" size={16} />
         </button>
+        </>)}
       </div>
 
       {viewingProfileId && (
@@ -1645,7 +1668,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
             onDelete={() => { setShowActionSheet(false); setConfirmDeleteChatOpen(true) }}
             onReport={() => { setShowActionSheet(false); setReportSheetOpen(true) }}
             onBlock={() => { setShowActionSheet(false); setConfirmBlockOpen(true) }}
-            showBlock={!isSelfChat}
+            showBlock={!isSelfChat && !blockedByMe}
           />
         )}
       </AnimatePresence>
