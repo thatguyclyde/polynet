@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useBackClose } from './UseBackClose'
 import {
-  subscribe, isStandalone, markInstalled, wasInstalled, getPlatform, canPromptInstall, promptInstall,
+  subscribe, isStandalone, getPlatform, canPromptInstall, promptInstall,
 } from './installManager'
 
 // A pop-up in the middle of the screen asking people to put PolyNet on their
 // home screen. It appears on the log-in / sign-up page and again once they are
-// signed in, but only while PolyNet is NOT installed: never inside the installed
-// app, and never after it has been installed.
+// signed in, but only while PolyNet is NOT installed: and never inside the
+// installed app. It comes back each time PolyNet is opened in a browser.
 //
 // Browsers only allow the install request after a tap, so the pop-up's "Install"
 // button is what opens the browser's own install box.
@@ -19,13 +19,11 @@ import {
 // true is recommended.
 const ALLOW_DISMISS = true
 
-const DISMISS_KEY = 'polynet_install_popup_dismissed' // sessionStorage: hidden for this visit only
 const SHOW_DELAY_MS = 1200 // a beat after the screen settles
 const BROWSER_WAIT_MS = 4500 // how long to wait for the browser's install signal before showing steps
 
-function readDismissed() {
-  try { return sessionStorage.getItem(DISMISS_KEY) === '1' } catch { return false }
-}
+// "Not now" lasts only until PolyNet is next opened (or reloaded).
+let dismissedThisOpen = false
 
 function ShareIcon() {
   return (
@@ -54,7 +52,7 @@ export default function InstallPopup() {
 
   const [ready, setReady] = useState(false)
   const [waited, setWaited] = useState(false)
-  const [dismissed, setDismissed] = useState(readDismissed)
+  const [dismissed, setDismissed] = useState(dismissedThisOpen)
   const [installing, setInstalling] = useState(false)
 
   useEffect(() => {
@@ -70,24 +68,18 @@ export default function InstallPopup() {
   if (!isStandalone() && !dismissed) {
     if (canPromptInstall()) {
       mode = 'native' // the browser has said PolyNet can be installed right now
-    } else if (!wasInstalled()) {
-      if (platform === 'ios') mode = 'ios'
-      else if (platform === 'android-manual' && waited) mode = 'manual'
-      else if (platform === 'inapp') mode = 'inapp'
-      else if (platform === 'operamini') mode = 'operamini'
-    }
+    } else if (platform === 'ios') mode = 'ios'
+    else if (platform === 'inapp') mode = 'inapp'
+    else if (platform === 'operamini') mode = 'operamini'
+    // Android with no install signal: may be installed already, or removed.
+    else if (waited && (platform === 'android-manual' || /Android/i.test(navigator.userAgent))) mode = 'manual'
   }
   const visible = ready && !!mode
 
   function dismiss() {
-    try { sessionStorage.setItem(DISMISS_KEY, '1') } catch {}
+    dismissedThisOpen = true
     setDismissed(true)
   }
-  function alreadyInstalled() {
-    markInstalled()
-    dismiss()
-  }
-
   // The phone's back button closes the pop-up like "Not now".
   useBackClose(visible && ALLOW_DISMISS, dismiss, 'install-popup')
 
@@ -104,7 +96,7 @@ export default function InstallPopup() {
   const copy = {
     native: { title: 'Install PolyNet', body: 'Add PolyNet to your home screen to open it like a real app: faster, full screen, and ready for notifications.' },
     ios: { title: 'Add PolyNet to your home screen', body: 'Open it like a real app, full screen and one tap away.' },
-    manual: { title: 'Add PolyNet to your home screen', body: 'Open it like a real app, full screen and one tap away.' },
+    manual: { title: 'Add PolyNet to your home screen', body: 'Already installed? Open PolyNet from your home screen. If not, add it now.' },
     inapp: { title: 'Open PolyNet in your browser', body: "Apps like Facebook and WhatsApp can't install PolyNet. Open this page in Chrome to add it to your home screen." },
     operamini: { title: 'Open PolyNet in Chrome', body: "Opera Mini can't install apps. Open this page in Chrome to add PolyNet to your home screen." },
   }[mode] || { title: '', body: '' }
@@ -174,15 +166,6 @@ export default function InstallPopup() {
                 }}
               >
                 {installing ? 'Opening…' : 'Install PolyNet'}
-              </button>
-            )}
-
-            {(mode === 'ios' || mode === 'manual') && (
-              <button
-                onClick={alreadyInstalled}
-                style={{ width: '100%', padding: '8px', border: 'none', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: '12.5px', cursor: 'pointer' }}
-              >
-                I've already installed it
               </button>
             )}
 
