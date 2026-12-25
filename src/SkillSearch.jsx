@@ -479,7 +479,10 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const results = searching ? [] : found.people
 
   function handleMessageUser({ id, name, avatar }) {
+    // Name the skill being asked about when a skill is open.
+    const skill = names.find(n => n.name.toLowerCase() === trimmed.toLowerCase())?.name
     onStartChat?.({
+      serviceTitle: skill ? `Service request: ${skill}` : 'Service request',
       listingId: null,
       listingTitle: null,
       sellerId: id,
