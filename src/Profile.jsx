@@ -9,6 +9,7 @@ import { usePushNotifications } from './usePushNotifications'
 import { getDisplayName } from './DisplayName'
 import ReportsScreen from './ReportsScreen'
 import { useBackClose } from './UseBackClose'
+import { isStandalone, getPlatform, canPromptInstall, promptInstall } from './installManager'
 import { normalizeWhatsAppNumber, formatWhatsAppDisplay } from './whatsapp'
 
 const DEPARTMENTS = [
@@ -329,7 +330,26 @@ function ContactSheet({ onClose }) {
 }
 
 function AccountSheet({ onClose, onChangePassword, onDeleteAccount, onLogout }) {
+  // Shown only if the browser can't open its own install box.
+  const [installHelp, setInstallHelp] = useState('')
+
+  async function handleInstall() {
+    if (canPromptInstall()) {
+      await promptInstall()
+      onClose()
+      return
+    }
+    const platform = getPlatform()
+    setInstallHelp(
+      platform === 'ios' ? 'In Safari, tap Share, then "Add to Home Screen".'
+      : platform === 'inapp' || platform === 'operamini' ? 'Open polynet.co.zw in Chrome, then install it from there.'
+      : 'Open your browser menu (⋮ or ≡) and tap "Install app" or "Add to Home screen". If you don\'t see it, PolyNet may already be installed.'
+    )
+  }
+
   const rows = [
+    // Hidden inside the installed app, where there is nothing to install.
+    ...(isStandalone() ? [] : [{ icon: 'download', label: 'Install App', onClick: handleInstall }]),
     { icon: 'lock', label: 'Change Password', onClick: onChangePassword },
     { icon: 'trash', label: 'Delete Account', onClick: onDeleteAccount, danger: true },
     { icon: 'logout', label: 'Log Out', onClick: onLogout, danger: true },
@@ -357,6 +377,10 @@ function AccountSheet({ onClose, onChangePassword, onDeleteAccount, onLogout }) 
       >
         <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '6px auto 14px' }} />
         <h3 style={{ margin: '10px 12px 14px', fontSize: '14.5px', fontWeight: 800, color: 'var(--text-strong)' }}>My Account</h3>
+
+        {installHelp && (
+          <p role="status" style={{ margin: '0 12px 8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-body)' }}>{installHelp}</p>
+        )}
 
         {rows.map(row => (
           <div
