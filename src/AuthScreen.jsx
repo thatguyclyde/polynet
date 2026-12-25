@@ -47,6 +47,13 @@ function friendlyAuthError(error, mode) {
   if (limit) return limit
   const msg = (error?.message || '').toLowerCase()
   const code = (error?.code || '').toLowerCase()
+  // The server answered but failed or timed out (often the email service).
+  // That is not the student's internet, so don't say it is.
+  if (error?.status >= 500) {
+    return mode === 'signup'
+      ? 'We couldn’t send your confirmation email just now. Please try again later.'
+      : 'PolyNet is having trouble right now. Please try again shortly.'
+  }
   if (msg.includes('failed to fetch') || msg.includes('network') || error?.name === 'AuthRetryableFetchError') {
     return 'No internet connection. Check your data or Wi-Fi and try again.'
   }
@@ -302,6 +309,9 @@ function ForgotPasswordModal({ initialEmail, onClose }) {
   )
 }
 
+const footerLinkStyle = { color: 'var(--text-muted)', textDecoration: 'underline', textUnderlineOffset: '3px' }
+const legalLinkStyle = { color: 'var(--app-accent)', fontWeight: 700, textDecoration: 'none' }
+
 function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
   const [view, setView] = useState(initialView) // 'login' | 'signup'
 
@@ -397,7 +407,7 @@ function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
           position: 'relative',
           width: '100%',
           maxWidth: '360px',
-          height: '560px',
+          height: '600px',
           transformStyle: 'preserve-3d',
         }}
       >
@@ -495,6 +505,11 @@ function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
               <motion.button whileTap={{ scale: 0.96 }} type="submit" disabled={suLoading} style={primaryButtonStyle}>
                 {suLoading ? 'Creating account...' : 'Create Account'}
               </motion.button>
+              <p style={{ margin: '12px 0 0', textAlign: 'center', fontSize: '11.5px', lineHeight: 1.6, color: 'var(--text-muted)' }}>
+                By creating an account, you agree to our{' '}
+                <a href="/terms.html" style={legalLinkStyle}>Terms and Conditions</a> and{' '}
+                <a href="/privacy.html" style={legalLinkStyle}>Privacy Policy</a>.
+              </p>
             </form>
 
             {suMessage && (
@@ -515,9 +530,11 @@ function AuthScreen({ onSignUpSuccess, initialView = 'login' }) {
 
       <footer style={{ margin: '28px 0 0', textAlign: 'center', fontSize: '12px', lineHeight: 2, color: 'var(--text-muted)' }}>
         <div>© {new Date().getFullYear()} PolyNet. All rights reserved.</div>
-        <a href="/about.html" style={{ color: 'var(--text-muted)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
-          About PolyNet
-        </a>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: '16px' }}>
+          <a href="/about.html" style={footerLinkStyle}>About PolyNet</a>
+          <a href="/privacy.html" style={footerLinkStyle}>Privacy Policy</a>
+          <a href="/terms.html" style={footerLinkStyle}>Terms and Conditions</a>
+        </div>
       </footer>
 
       <AnimatePresence>
