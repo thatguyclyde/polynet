@@ -491,7 +491,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
                             <Icon name={categoryIcon(l.category)} size={24} color="var(--app-accent)" />
                           </div>
                         )}
-                        <div style={{ padding: '9px' }}>
+                        <div style={{ padding: '9px', textAlign: 'left' }}>
                           <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)' }}>
                             ${Number(l.price).toFixed(2)}
                           </div>
@@ -1862,7 +1862,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                       background: 'var(--card-bg)', borderRadius: '16px', overflow: 'hidden',
                       border: '1px solid var(--app-border)', cursor: 'pointer',
                       boxShadow: 'var(--shadow-card)',
-                      userSelect: 'none', WebkitUserSelect: 'none',
+                      textAlign: 'left', userSelect: 'none', WebkitUserSelect: 'none',
                     }}
                   >
                     {/* Shared layoutId with the detail page's hero image — this
