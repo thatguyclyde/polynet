@@ -1,3 +1,4 @@
+import { fetchAllRows } from './skillNames'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -213,10 +214,11 @@ function tokenScore(token, words, fullLower) {
   return 0
 }
 
-// The catalog tile a typed skill belongs under, if any.
+// The catalog tile a typed skill belongs under: only an exact name or alias.
+// Anything else gets its own card.
 export function tileFor(lower) {
   return POPULAR_SKILLS.find(p =>
-    [p.name.toLowerCase(), ...p.alias].some(term => lower === term || lower.includes(term))
+    [p.name.toLowerCase(), ...p.alias].some(term => lower === term)
   )
 }
 
@@ -304,7 +306,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
       const region = meRes.data?.region || null
       const scopeRegion = campusScope === 'mine' ? region : null
-      const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
+      const namesRes = await fetchAllRows(() => supabase.rpc('skill_names', { p_region: scopeRegion }).order('key'))
       const list = namesRes.data || []
       const groups = {}
       list.forEach(n => {

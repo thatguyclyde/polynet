@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { fetchAllRows, skillMatches, uniqueSkills } from './skillNames'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import { compressImage } from './image'
@@ -474,10 +475,14 @@ function StepSkills({ session, onNext, onBack }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const filtered = SUGGESTED_SKILLS.filter(sk =>
-    sk.toLowerCase().includes(search.toLowerCase()) &&
-    !mySkills.includes(sk)
-  )
+  // Skills other students have already added are suggested too.
+  const [studentSkills, setStudentSkills] = useState([])
+  useEffect(() => {
+    fetchAllRows(() => supabase.from('skills').select('skill_name').order('id'))
+      .then(({ data }) => { if (data) setStudentSkills(data.map(r => r.skill_name)) })
+  }, [])
+  const known = uniqueSkills([...SUGGESTED_SKILLS, ...studentSkills])
+  const filtered = known.filter(sk => skillMatches(sk, search) && !mySkills.includes(sk))
 
   function addSkill(name) {
     if (!mySkills.includes(name)) {
@@ -552,7 +557,7 @@ function StepSkills({ session, onNext, onBack }) {
           </p>
         )}
 
-        {search.trim().length > 1 && !SUGGESTED_SKILLS.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
+        {search.trim().length > 1 && !known.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
           <div style={{ ...s.customChip, flexShrink: 0 }} onClick={() => addSkill(search.trim())}>
             + Add "{search.trim()}" as a custom skill
           </div>

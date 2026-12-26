@@ -1,3 +1,4 @@
+import { fetchAllRows, skillMatches } from './skillNames'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -723,9 +724,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
         .from('skills')
         .select('id, skill_name')
         .eq('user_id', session.user.id),
-      supabase
-        .from('skills')
-        .select('skill_name'),
+      fetchAllRows(() => supabase.from('skills').select('skill_name').order('id')),
       // Fetched on its own so a missing column can never break the rest of the profile.
       supabase
         .from('profiles')
@@ -938,7 +937,7 @@ function Profile({ session, onBack, onOpenReportTarget }) {
 
   const filteredDepts = DEPARTMENTS.filter(d => d.toLowerCase().includes(deptSearch.toLowerCase()))
   const filteredSkills = allPlatformSkills.filter(s =>
-    s.toLowerCase().includes(skillSearch.toLowerCase()) &&
+    skillMatches(s, skillSearch) &&
     !skills.find(ms => ms.skill_name.toLowerCase() === s.toLowerCase())
   )
   const displayName = getDisplayName(

@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import { getDisplayName } from './DisplayName'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -206,11 +208,16 @@ function ConfirmSheet({ title, body, confirmLabel, danger, onConfirm, onCancel }
 // Reason picker — used for reporting a chat, replacing the old plain
 // alert().
 function ReportReasonsSheet({ onSelect, onClose }) {
-  return (
+  // Drawn over the whole app, and fixed in place so touches can't drag it.
+  return createPortal(
     <div
       onClick={onClose}
+      onTouchStart={e => e.stopPropagation()}
+      onTouchMove={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
       style={{
-        position: 'fixed', inset: 0, zIndex: 400,
+        position: 'fixed', inset: 0, zIndex: 400, touchAction: 'none', overscrollBehavior: 'none',
+        fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
         background: 'rgba(0,0,0,0.45)',
         display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
       }}
@@ -224,7 +231,7 @@ function ReportReasonsSheet({ onSelect, onClose }) {
         style={{
           width: '100%', maxWidth: '420px',
           background: 'var(--card-bg)', borderRadius: '24px 24px 0 0',
-          padding: '10px 12px 28px',
+          padding: '6px 12px calc(12px + env(safe-area-inset-bottom, 0px))',
         }}
       >
         <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '6px auto 4px' }} />
@@ -234,13 +241,14 @@ function ReportReasonsSheet({ onSelect, onClose }) {
           <div
             key={reason}
             onClick={() => onSelect(reason)}
-            style={{ padding: '13px 12px', cursor: 'pointer', borderRadius: '12px', fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)' }}
+            style={{ padding: '9px 12px', cursor: 'pointer', borderRadius: '12px', fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)' }}
           >
             {reason}
           </div>
         ))}
       </motion.div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
@@ -501,7 +509,7 @@ function otherPartyOf(c, myId) {
   const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
   return {
     otherUserId: isBuyer ? c.seller_id : c.buyer_id,
-    otherName: isSelfChat ? 'You' : (otherProfile?.full_name || 'PolyNet Student'),
+    otherName: isSelfChat ? 'You' : (getDisplayName(otherProfile)),
   }
 }
 
@@ -609,8 +617,8 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       .select(`
         id, listing_id, buyer_id, seller_id, status, last_message, last_message_at, created_at,
         buyer_last_read_at, seller_last_read_at, last_sender_id,
-        buyer:profiles!conversations_buyer_id_fkey(full_name, avatar_url, is_admin),
-        seller:profiles!conversations_seller_id_fkey(full_name, avatar_url, is_admin)
+        buyer:profiles!conversations_buyer_id_fkey(full_name, avatar_url, is_admin, admin_title),
+        seller:profiles!conversations_seller_id_fkey(full_name, avatar_url, is_admin, admin_title)
       `)
       .or(`buyer_id.eq.${session.user.id},seller_id.eq.${session.user.id}`)
       .order('last_message_at', { ascending: false })
@@ -629,7 +637,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
     onOpenThread({
       id: c.id,
-      otherName: isSelfChat ? 'You' : (otherProfile?.full_name || 'PolyNet Student'),
+      otherName: isSelfChat ? 'You' : (getDisplayName(otherProfile)),
       otherAvatar: otherProfile?.avatar_url || null,
       otherUserId: isBuyer ? c.seller_id : c.buyer_id,
       otherIsAdmin: !isSelfChat && !!otherProfile?.is_admin,
@@ -792,7 +800,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             const isSelfChat = c.buyer_id === c.seller_id
             const isBuyer = c.buyer_id === session.user.id
             const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
-            const otherName = isSelfChat ? 'You' : (otherProfile?.full_name || 'PolyNet Student')
+            const otherName = isSelfChat ? 'You' : (getDisplayName(otherProfile))
             const isOtherAdmin = !isSelfChat && !!otherProfile?.is_admin
             const isPendingForMe = c.status === 'pending' && !isSelfChat && session.user.id === c.seller_id
             const unread = isUnreadForMe(c, session.user.id)

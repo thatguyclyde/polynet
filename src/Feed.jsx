@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -359,19 +360,18 @@ function ShareSheet({ url, onClose }) {
 // Reason picker for reporting a post — always available regardless of
 // whether the post belongs to the person viewing it.
 function ReportReasonsSheet({ onSelect, onClose }) {
-  return (
+  // Drawn over the whole app, and fixed in place so touches can't drag it.
+  return createPortal(
     <div
       onClick={onClose}
+      onTouchStart={e => e.stopPropagation()}
+      onTouchMove={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
       style={{
-        position: 'fixed', inset: 0, zIndex: 400,
+        position: 'fixed', inset: 0, zIndex: 400, touchAction: 'none', overscrollBehavior: 'none',
+        fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
         background: 'rgba(0,0,0,0.45)',
         display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-        // touchAction: 'none' stops a finger dragging on the dimmed backdrop
-        // from being picked up as a pan gesture by the feed's scroll
-        // container behind it (touch-action is inherited down through
-        // descendants, which is fine here since the sheet's own content is
-        // short and never needs to scroll internally).
-        touchAction: 'none',
       }}
     >
       <motion.div
@@ -383,7 +383,7 @@ function ReportReasonsSheet({ onSelect, onClose }) {
         style={{
           width: '100%', maxWidth: '420px',
           background: 'var(--card-bg)', borderRadius: '24px 24px 0 0',
-          padding: '10px 12px 28px',
+          padding: '6px 12px calc(12px + env(safe-area-inset-bottom, 0px))',
         }}
       >
         <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '6px auto 4px' }} />
@@ -393,13 +393,14 @@ function ReportReasonsSheet({ onSelect, onClose }) {
           <div
             key={reason}
             onClick={() => onSelect(reason)}
-            style={{ padding: '13px 12px', cursor: 'pointer', borderRadius: '12px', fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)' }}
+            style={{ padding: '9px 12px', cursor: 'pointer', borderRadius: '12px', fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)' }}
           >
             {reason}
           </div>
         ))}
       </motion.div>
-    </div>
+    </div>,
+    document.body
   )
 }
 
