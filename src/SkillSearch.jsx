@@ -303,30 +303,41 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     const hadCache = !!entry
     let cancelled = false
     async function load() {
-      const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
-      const region = meRes.data?.region || null
-      const scopeRegion = campusScope === 'mine' ? region : null
-      const namesRes = await fetchAllRows(() => supabase.rpc('skill_names', { p_region: scopeRegion }).order('key'))
-      const list = namesRes.data || []
-      const groups = {}
-      list.forEach(n => {
-        const tile = tileFor(n.key)
-        if (tile) (groups[tile.name] ||= []).push(n.key)
-      })
-      const countsRes = namesRes.error
-        ? { data: {} }
-        : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
-      if (cancelled) return
-      const error = namesRes.error || countsRes.error
-      // A failed background refresh shouldn't wipe or break what's already showing.
-      if (error && hadCache && reloadKey === 0 && !scopeChanged) return
-      setMyRegion(region)
-      if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
-      setNames(list)
-      setTileCounts(countsRes.data || {})
-      setLoading(false)
-      loadedScope.current = campusScope
-      if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, myRegion: region })
+      try {
+        const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+        const region = meRes.data?.region || null
+        const scopeRegion = campusScope === 'mine' ? region : null
+        const namesRes = await fetchAllRows(() => supabase.rpc('skill_names', { p_region: scopeRegion }).order('key'))
+        const list = namesRes.data || []
+        const groups = {}
+        list.forEach(n => {
+          const tile = tileFor(n.key)
+          if (tile) (groups[tile.name] ||= []).push(n.key)
+        })
+        const countsRes = namesRes.error
+          ? { data: {} }
+          : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
+        if (cancelled) return
+        const error = namesRes.error || countsRes.error
+        // A failed background refresh shouldn't wipe or break what's already showing.
+        if (error && hadCache && reloadKey === 0 && !scopeChanged) return
+        setMyRegion(region)
+        if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
+        setNames(list)
+        setTileCounts(countsRes.data || {})
+        setLoading(false)
+        loadedScope.current = campusScope
+        if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, myRegion: region })
+      } catch (error) {
+        if (cancelled) return
+        if (hadCache && reloadKey === 0 && !scopeChanged) {
+          setLoading(false)
+          return
+        }
+        console.error('Error loading skills:', error)
+        setLoadError(true)
+        setLoading(false)
+      }
     }
     load()
     return () => { cancelled = true }
