@@ -192,6 +192,7 @@ function App() {
   useEffect(() => { prevPageRef.current = page }, [page])
   // Remember whether the Profile overlay is open across a refresh (per browser
   // tab session), the same way the current tab is remembered above.
+  const [openReports, setOpenReports] = useState(false)
   const [showProfile, setShowProfileRaw] = useState(() => {
     try {
       if (/^#post-/.test(window.location.hash)) return false // a shared post link wins
@@ -660,7 +661,11 @@ function App() {
   // Tapping a notification takes you to what it is about: the chat for a
   // message, the post for a like or comment.
   function handleNotificationOpen(n) {
-    if (n.type === 'message' && n.source_user_id) {
+    if (n.metadata?.founder_alert) {
+      setShowNotifications(false)
+      setOpenReports(true)
+      setShowProfile(true)
+    } else if (n.type === 'message' && n.source_user_id) {
       setShowNotifications(false)
       handleStartChat({
         listingId: null, listingTitle: null,
@@ -825,13 +830,13 @@ function App() {
                       ) : (
                         notifications.map(n => (
                           <div key={n.id} onClick={() => handleNotificationOpen(n)} style={{
-                            cursor: ['message', 'like', 'comment'].includes(n.type) || n.metadata?.help_skill ? 'pointer' : 'default',
+                            cursor: ['message', 'like', 'comment'].includes(n.type) || n.metadata?.help_skill || n.metadata?.founder_alert ? 'pointer' : 'default',
                             borderRadius: '12px', background: n.read ? 'transparent' : 'var(--app-accent-soft)',
                             border: n.read ? '1px solid var(--app-border-soft)' : '1px solid var(--app-accent)',
                             padding: '10px 10px', marginBottom: '8px',
                           }}>
                             <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-strong)', marginBottom: '4px' }}>
-                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : n.metadata?.help_skill ? 'Help request' : 'Update'}
+                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : n.metadata?.help_skill ? 'Help request' : n.metadata?.founder_alert ? 'Report' : 'Update'}
                             </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--text-body)', lineHeight: 1.4 }}>
                               {notificationText(n)}
@@ -994,7 +999,7 @@ function App() {
                 }}
               >
                 <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--page-bg)' }} />}>
-                  <Profile session={session} onBack={() => setShowProfile(false)} onOpenReportTarget={handleOpenReportTarget} />
+                  <Profile session={session} startOnReports={openReports} onReportsOpened={() => setOpenReports(false)} onBack={() => setShowProfile(false)} onOpenReportTarget={handleOpenReportTarget} />
                 </Suspense>
               </motion.div>
             </>

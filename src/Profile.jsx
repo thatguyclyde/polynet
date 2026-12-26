@@ -645,7 +645,7 @@ function BlockedUsersPage({ session, onBack }) {
   )
 }
 
-function Profile({ session, onBack, onOpenReportTarget }) {
+function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, onReportsOpened }) {
   const { isDark, toggleTheme } = useTheme()
   const { supported: pushSupported, permission: pushPermission, isSubscribed, subscribing, subscribe, unsubscribe } = usePushNotifications(session)
 
@@ -689,7 +689,9 @@ function Profile({ session, onBack, onOpenReportTarget }) {
   const [contactSheetOpen, setContactSheetOpen] = useState(false)
   const [accountSheetOpen, setAccountSheetOpen] = useState(false)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
-  const [showReports, setShowReports] = useState(false)
+  const [showReports, setShowReports] = useState(startOnReports)
+  // Forget the request, so opening Profile later doesn't jump to Reports.
+  useEffect(() => { if (startOnReports) onReportsOpened?.() }, [])
   const [showBlockedUsers, setShowBlockedUsers] = useState(false)
 
   const [isAdmin, setIsAdmin] = useState(false)
