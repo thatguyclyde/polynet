@@ -333,8 +333,8 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   // Browse grid: the popular catalog plus anything people have really
   // listed. Real skills are matched to a catalog entry by name or alias, so
   // "plaiting" counts toward Braiding instead of making a duplicate tile.
-  // Your catalog skills always come first, in the exact order listed above;
-  // skills people typed themselves follow, most popular first.
+  // Cards are sorted by how many people offer each skill; ties keep the
+  // catalog order listed above.
   const browseSkills = useMemo(() => {
     const tiles = POPULAR_SKILLS.map((p, i) => ({
       name: p.name, icon: p.icon, order: i, count: tileCounts[p.name] || 0,
@@ -343,7 +343,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       .filter(n => !tileFor(n.key))
       .map(n => ({ name: n.name, icon: iconForSkill(n.name), order: 1000, count: n.users }))
     return [...tiles, ...extras]
-      .sort((a, b) => a.order - b.order || b.count - a.count || a.name.localeCompare(b.name))
+      .sort((a, b) => b.count - a.count || a.order - b.order || a.name.localeCompare(b.name))
   }, [names, tileCounts])
 
   const trimmed = query.trim()
