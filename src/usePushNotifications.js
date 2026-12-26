@@ -34,12 +34,40 @@ export function usePushNotifications(session) {
 
   useEffect(() => {
     if (!supported) return
-    navigator.serviceWorker.ready.then(async (registration) => {
-      const existing = await registration.pushManager.getSubscription()
-      setIsSubscribed(!!existing)
-      setReady(true)
-    }).catch(() => setReady(true))
-  }, [supported])
+    let cancelled = false
+    async function checkSubscription() {
+      try {
+        const userId = session?.user?.id
+        if (!userId) {
+          if (!cancelled) setIsSubscribed(false)
+          return
+        }
+
+        const registration = await navigator.serviceWorker.ready
+        const existing = await registration.pushManager.getSubscription()
+        if (!existing) {
+          if (!cancelled) setIsSubscribed(false)
+          return
+        }
+
+        const { data, error } = await supabase
+          .from('push_subscriptions')
+          .select('endpoint')
+          .eq('user_id', userId)
+          .eq('endpoint', existing.endpoint)
+          .maybeSingle()
+        if (error) throw error
+        if (!cancelled) setIsSubscribed(!!data)
+      } catch (error) {
+        console.error('[push] could not verify subscription:', error.message || error)
+        if (!cancelled) setIsSubscribed(false)
+      } finally {
+        if (!cancelled) setReady(true)
+      }
+    }
+    checkSubscription()
+    return () => { cancelled = true }
+  }, [supported, session?.user?.id])
 
   const subscribe = useCallback(async () => {
     if (!supported || !session?.user?.id) return { ok: false, reason: 'unsupported' }
@@ -85,6 +113,11 @@ export function usePushNotifications(session) {
 
       if (error) {
         console.error('Error saving push subscription:', error.message, error)
+        try {
+          await subscription.unsubscribe()
+        } catch (unsubscribeError) {
+          console.warn('[push] could not remove unsaved subscription:', unsubscribeError.message || unsubscribeError)
+        }
         return { ok: false, reason: 'save_failed' }
       }
 

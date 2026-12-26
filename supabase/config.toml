@@ -1,1 +1,3 @@
-# send-push and delete-account use the default settings.
+# The webhook authenticates itself with PUSH_WEBHOOK_SECRET in the handler.
+[functions.send-push]
+verify_jwt = false

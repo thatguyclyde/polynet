@@ -1,5 +1,5 @@
 // Sends a lock-screen push whenever a row is added to `notifications`.
-// Triggered by a Supabase Database Webhook (see SETUP.md), so every kind of
+// Triggered by a Supabase Database Webhook (see README.md), so every kind of
 // notification the app already creates (messages, likes, comments...) is covered.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
   });
 
   let sent = 0;
+  let failed = 0;
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification(
@@ -123,12 +124,19 @@ Deno.serve(async (req) => {
       const code = (e as { statusCode?: number }).statusCode;
       // 404/410 = the phone removed its subscription: clean it up.
       if (code === 404 || code === 410) {
-        await supabase.from("push_subscriptions").delete().eq("id", s.id);
+        const { error: deleteError } = await supabase
+          .from("push_subscriptions")
+          .delete()
+          .eq("id", s.id);
+        if (deleteError) console.error("Could not remove expired subscription:", deleteError.message);
       } else {
+        failed++;
         console.error("Push failed:", code, (e as Error).message);
       }
     }
   }));
 
-  return new Response(`sent ${sent}/${subs.length}`, { status: 200 });
+  return new Response(`sent ${sent}/${subs.length}; failed ${failed}`, {
+    status: failed > 0 ? 502 : 200,
+  });
 });

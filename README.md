@@ -83,18 +83,19 @@ The Supabase URL and publishable anon key live in [`src/supabase.js`](src/supaba
 
 Your Supabase project needs:
 
-- **Tables**: `profiles`, `skills`, `feed_posts`, `post_likes`, `feed_comments`, `marketplace_listings`, `conversations`, `chat_messages`, `blocked_users`, `reports`, `notifications`, `storage_usage`, and the `recommendation_counts` view. The full base schema is not yet in this repo.
+- **Tables**: `profiles`, `skills`, `feed_posts`, `post_likes`, `feed_comments`, `marketplace_listings`, `conversations`, `chat_messages`, `blocked_users`, `reports`, `notifications`, `push_subscriptions`, `storage_usage`, and the `recommendation_counts` view. The full base schema is not yet in this repo.
 - **Storage buckets** (public): `avatars`, `post-images`, `marketplace-images`.
 - **Row-level security**: turned on. Admin accounts (`is_admin`) must be allowed to read the `reports` table, or the Reports screen will show an error.
 - **Photo allowance**: each user gets 20 MB of photo storage, tracked in `storage_usage`.
 
 ### Database, environment and functions
 
-1. Run your earlier SQL, then `supabase/migrations/20261223000000_security_hardening.sql`, in the Supabase SQL editor.
+1. Run your earlier SQL to create the base tables. For an existing project, apply `supabase/migrations/20261226000000_notification_delivery.sql` if it has not already been applied; for a fresh project, run the notification migrations in timestamp order. Do not rerun migrations already applied. The delivery migration adds `notifications.read_at` and the RLS-protected `push_subscriptions` table.
 2. Set `VITE_VAPID_PUBLIC_KEY` in `.env.local` and in Vercel.
 3. Set the function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `PUSH_WEBHOOK_SECRET`.
-4. Deploy with `supabase functions deploy send-push` and `supabase functions deploy delete-account`.
-5. Add a Database Webhook on inserts into `notifications` that calls `send-push` with the header `x-webhook-secret`.
+4. Deploy with `supabase functions deploy send-push` and `supabase functions deploy delete-account`. `send-push` disables platform JWT verification in `supabase/config.toml` and authenticates the webhook with `x-webhook-secret`.
+5. Add a Database Webhook on inserts into `notifications` that calls `send-push` with the `x-webhook-secret` header set to the same `PUSH_WEBHOOK_SECRET`.
+6. Redeploy the Vercel app after setting or changing `VITE_VAPID_PUBLIC_KEY`; it is embedded in the client build.
 
 ### Run
 

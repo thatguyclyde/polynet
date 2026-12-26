@@ -36,6 +36,7 @@ export default function PushPrompt({ session }) {
     return Date.now() - s.ts < RETRY_AFTER_MS
   })
   const [delayDone, setDelayDone] = useState(false)
+  const [failure, setFailure] = useState('')
   useEffect(() => {
     const t = setTimeout(() => setDelayDone(true), SHOW_DELAY_MS)
     return () => clearTimeout(t)
@@ -53,15 +54,18 @@ export default function PushPrompt({ session }) {
   useBackClose(visible, dismiss, 'push-prompt')
 
   async function turnOn() {
+    setFailure('')
     try {
       const result = await subscribe()
       if (result?.ok) { setHidden(true); return }
+      if (result?.reason === 'denied') { setHidden(true); return }
+      setFailure(result?.reason === 'misconfigured'
+        ? 'Notifications are not configured yet. Please try again later.'
+        : 'Could not save your notification settings. Check your connection and try again.')
     } catch (e) {
-      // Some phones (e.g. Huawei without Google services) accept the
-      // permission but can't receive push. Nothing more we can do there.
       console.warn('[push] could not subscribe:', e?.message || e)
+      setFailure('Could not turn on notifications. Check your connection and try again.')
     }
-    dismiss()
   }
 
   if (typeof document === 'undefined') return null
@@ -113,8 +117,8 @@ export default function PushPrompt({ session }) {
             <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>
               Turn on notifications
             </h3>
-            <p style={{ margin: '0 0 20px', fontSize: '13.5px', lineHeight: 1.5, color: 'var(--text-muted)' }}>
-              Get alerts for new messages, likes and comments, even when PolyNet is closed.
+            <p role={failure ? 'alert' : undefined} style={{ margin: '0 0 20px', fontSize: '13.5px', lineHeight: 1.5, color: failure ? 'var(--danger, #dc2626)' : 'var(--text-muted)' }}>
+              {failure || 'Get alerts for new messages, likes and comments, even when PolyNet is closed.'}
             </p>
 
             <button
