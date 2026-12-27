@@ -28,15 +28,8 @@ function categoryFor(icon) {
   return Object.keys(CATEGORY_BY_ICON).find(c => CATEGORY_BY_ICON[c].includes(icon)) || 'Other'
 }
 
-// Violet-led gradients in the same family as the rest of the app's accents.
-const TILE_GRADIENTS = [
-  'linear-gradient(135deg, #7C3AED, #A855F7)',
-  'linear-gradient(135deg, #7C3AED, #EC4899)',
-  'linear-gradient(135deg, #6D28D9, #3B82F6)',
-  'linear-gradient(135deg, #A855F7, #F472B6)',
-  'linear-gradient(135deg, #5B21B6, #8B5CF6)',
-  'linear-gradient(135deg, #7C3AED, #06B6D4)',
-]
+// The app's violet running into its pink. One gradient for every card.
+const TILE_GRADIENT = 'linear-gradient(150deg, #7C3AED 0%, #A21CAF 55%, #EC4899 100%)'
 
 
 // ── Popular skills ─────────────────────────────────────────────────────
@@ -121,11 +114,11 @@ const SKILL_ICONS = {
   star:     <><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></>,
 }
 
-function SkillGlyph({ icon, size = 34 }) {
+function SkillGlyph({ icon, size = 34, stroke }) {
   return (
     <svg
       viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#fff"
-      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      strokeWidth={stroke || "1.7"} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
       style={{ position: 'relative', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.2))' }}
     >
       {SKILL_ICONS[icon] || SKILL_ICONS.star}
@@ -172,12 +165,6 @@ function iconForSkill(name) {
 }
 
 // Stable gradient per skill name, so a skill always keeps the same colour.
-function gradientFor(name) {
-  let h = 0
-  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return TILE_GRADIENTS[h % TILE_GRADIENTS.length]
-}
-
 // Edit distance (insert / delete / swap-letters / replace), so "graphc" is 1
 // away from "graphic" and "plaiting" is 1 away from "plaiting"/"plating".
 function editDistance(a, b) {
@@ -244,6 +231,30 @@ function Avatar({ url, name, size = 46 }) {
   )
 }
 
+// Up to three circles: people's photos (initials if none), then "+N".
+function FaceStack({ faces, count }) {
+  if (!faces?.length) return null
+  const shown = faces.slice(0, count > 3 ? 2 : 3)
+  const circle = {
+    width: '25px', height: '25px', borderRadius: '50%', border: '2px solid #4C1D95', overflow: 'hidden',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2E1065', fontSize: '10px', fontWeight: 800,
+  }
+  return (
+    <div style={{ display: 'flex', marginBottom: '7px' }}>
+      {shown.map((p, i) => (
+        <div key={i} style={{ ...circle, background: '#EDE9FE', marginLeft: i ? '-6px' : 0, position: 'relative' }}>
+          {p.avatar_url
+            ? <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            : (p.full_name || 'S').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
+        </div>
+      ))}
+      {count > shown.length && (
+        <div style={{ ...circle, background: '#C4B5FD', marginLeft: '-6px', position: 'relative' }}>+{count - shown.length}</div>
+      )}
+    </div>
+  )
+}
+
 function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const { isDark } = useTheme()
   // Last-loaded skills survive switching tabs (see screenCache.js): coming
@@ -254,6 +265,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   // Every distinct skill name on offer: [{ key, name, users }]
   const [names, setNames] = useState(init.data?.names ?? [])
   const [tileCounts, setTileCounts] = useState(init.data?.tileCounts ?? {})
+  const [tileFaces, setTileFaces] = useState(init.data?.tileFaces || {})
   // The people found for the open search, one page at a time.
   const [found, setFound] = useState({ id: '', people: [], hasMore: false, error: false })
   const [loadingMore, setLoadingMore] = useState(false)
@@ -309,30 +321,55 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     const hadCache = !!entry
     let cancelled = false
     async function load() {
-      const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
-      const region = meRes.data?.region || null
-      const scopeRegion = campusScope === 'mine' ? region : null
-      const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
-      const list = namesRes.data || []
-      const groups = {}
-      list.forEach(n => {
-        const tile = tileFor(n.key)
-        if (tile) (groups[tile.name] ||= []).push(n.key)
-      })
-      const countsRes = namesRes.error
-        ? { data: {} }
-        : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
-      if (cancelled) return
-      const error = namesRes.error || countsRes.error
-      // A failed background refresh shouldn't wipe or break what's already showing.
-      if (error && hadCache && reloadKey === 0 && !scopeChanged) return
-      setMyRegion(region)
-      if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
-      setNames(list)
-      setTileCounts(countsRes.data || {})
-      setLoading(false)
-      loadedScope.current = campusScope
-      if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, myRegion: region })
+      try {
+        const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+        const region = meRes.data?.region || null
+        const scopeRegion = campusScope === 'mine' ? region : null
+        const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
+        const list = namesRes.data || []
+        const groups = {}
+        list.forEach(n => {
+          const tile = tileFor(n.key)
+          if (tile) (groups[tile.name] ||= []).push(n.key)
+        })
+        const countsRes = namesRes.error
+          ? { data: {} }
+          : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
+        // Faces are optional; they should not prevent the skill cards from loading.
+        const faceGroups = { ...groups }
+        list.forEach(n => { if (!tileFor(n.key)) faceGroups[n.name] = [n.key] })
+        let tileFaces = {}
+        if (!namesRes.error) {
+          try {
+            const facesRes = await supabase.rpc('skill_group_faces', { p_groups: faceGroups, p_region: scopeRegion })
+            if (facesRes.error) console.error('Error loading skill faces:', facesRes.error.message)
+            else tileFaces = facesRes.data || {}
+          } catch (error) {
+            console.error('Error loading skill faces:', error)
+          }
+        }
+        if (cancelled) return
+        const error = namesRes.error || countsRes.error
+        // A failed background refresh shouldn't wipe or break what's already showing.
+        if (error && hadCache && reloadKey === 0 && !scopeChanged) return
+        setMyRegion(region)
+        if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
+        setNames(list)
+        setTileCounts(countsRes.data || {})
+        setTileFaces(tileFaces)
+        setLoading(false)
+        loadedScope.current = campusScope
+        if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, tileFaces, myRegion: region })
+      } catch (error) {
+        if (cancelled) return
+        if (hadCache && reloadKey === 0 && !scopeChanged) {
+          setLoading(false)
+          return
+        }
+        console.error('Error loading skills:', error)
+        setLoadError(true)
+        setLoading(false)
+      }
     }
     load()
     return () => { cancelled = true }
@@ -627,48 +664,24 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                     onClick={() => openSkill(sk.name)}
                     onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
                     style={{
-                      position: 'relative', background: gradientFor(sk.name), borderRadius: '20px', overflow: 'hidden',
+                      position: 'relative', background: TILE_GRADIENT, borderRadius: '20px', overflow: 'hidden',
                       cursor: 'pointer', boxShadow: '0 6px 18px rgba(124,58,237,0.18)',
-                      display: 'flex', flexDirection: 'column',
+                      height: '184px',
                     }}
                   >
-                    {/* Decoration and shade span the whole card, so there is no seam */}
-                    <div style={{ position: 'absolute', right: '-22px', top: '46px', width: '96px', height: '96px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
-                    <div style={{ position: 'absolute', left: '-14px', top: '-20px', width: '58px', height: '58px', borderRadius: '50%', background: 'rgba(255,255,255,0.11)' }} />
-                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 42%, rgba(0,0,0,0.42) 64%, rgba(0,0,0,0.58) 100%)' }} />
-                    <div style={{ position: 'relative', height: '82px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      {/* Soft glow + glass disc behind the icon */}
-                      <div style={{
-                        position: 'relative', width: '54px', height: '54px', borderRadius: '50%',
-                        background: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.35)',
-                        boxShadow: '0 0 22px rgba(255,255,255,0.35)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      }}>
-                        <SkillGlyph icon={sk.icon} size={30} />
-                      </div>
-                      {sk.count > 0 && (
-                        <div style={{
-                          position: 'absolute', top: '8px', right: '8px', display: 'flex', alignItems: 'center', gap: '4px',
-                          padding: '3px 8px', borderRadius: '999px', background: 'rgba(0,0,0,0.28)',
-                          color: '#fff', fontSize: '10.5px', fontWeight: 800, backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
-                        }}>
-                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
-                          </svg>
-                          {sk.count}
-                        </div>
-                      )}
+                    {/* The skill's icon, large and faint, bleeding off the corner */}
+                    <div aria-hidden="true" style={{ position: 'absolute', right: '-40px', top: '-20px', opacity: 0.3, transform: 'rotate(14deg)' }}>
+                      <SkillGlyph icon={sk.icon} size={162} stroke={1.3} />
                     </div>
-                    <div style={{ position: 'relative', padding: '4px 12px 12px', flex: 1, textAlign: 'center', textShadow: '0 1px 4px rgba(24,8,56,0.45)' }}>
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 42%, rgba(0,0,0,0.45) 68%, rgba(0,0,0,0.65) 100%)' }} />
+                    <div style={{ position: 'absolute', left: '13px', right: '13px', bottom: '12px', color: '#fff' }}>
+                      {sk.count > 0 && <FaceStack faces={tileFaces[sk.name]} count={sk.count} />}
                       {/* Up to two lines, so longer names are never cut off */}
-                      <div style={{
-                        fontSize: '13px', fontWeight: 800, color: '#fff', lineHeight: 1.25,
-                        minHeight: '32px', alignContent: 'center', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
-                      }}>
+                      <div style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1.15, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                         {sk.name}
                       </div>
-                      <div style={{ fontSize: '10.5px', fontWeight: 600, marginTop: '4px', color: 'rgba(255,255,255,0.86)' }}>
-                        {sk.count === 0 ? 'Be the first' : categoryFor(sk.icon) === 'Other' ? 'Offered by students' : `${categoryFor(sk.icon)} · ${sk.count === 1 ? '1 person' : `${sk.count} people`}`}
+                      <div style={{ fontSize: '11px', opacity: 0.78, marginTop: '4px' }}>
+                        {sk.count === 0 ? 'Be the first' : sk.count === 1 ? '1 student' : `${sk.count} students`}
                       </div>
                     </div>
                   </motion.div>
