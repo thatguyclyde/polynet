@@ -321,55 +321,37 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     const hadCache = !!entry
     let cancelled = false
     async function load() {
-      try {
-        const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
-        const region = meRes.data?.region || null
-        const scopeRegion = campusScope === 'mine' ? region : null
-        const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
-        const list = namesRes.data || []
-        const groups = {}
-        list.forEach(n => {
-          const tile = tileFor(n.key)
-          if (tile) (groups[tile.name] ||= []).push(n.key)
-        })
-        const countsRes = namesRes.error
-          ? { data: {} }
-          : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
-        // Faces are optional; they should not prevent the skill cards from loading.
-        const faceGroups = { ...groups }
-        list.forEach(n => { if (!tileFor(n.key)) faceGroups[n.name] = [n.key] })
-        let tileFaces = {}
-        if (!namesRes.error) {
-          try {
-            const facesRes = await supabase.rpc('skill_group_faces', { p_groups: faceGroups, p_region: scopeRegion })
-            if (facesRes.error) console.error('Error loading skill faces:', facesRes.error.message)
-            else tileFaces = facesRes.data || {}
-          } catch (error) {
-            console.error('Error loading skill faces:', error)
-          }
-        }
-        if (cancelled) return
-        const error = namesRes.error || countsRes.error
-        // A failed background refresh shouldn't wipe or break what's already showing.
-        if (error && hadCache && reloadKey === 0 && !scopeChanged) return
-        setMyRegion(region)
-        if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
-        setNames(list)
-        setTileCounts(countsRes.data || {})
-        setTileFaces(tileFaces)
-        setLoading(false)
-        loadedScope.current = campusScope
-        if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, tileFaces, myRegion: region })
-      } catch (error) {
-        if (cancelled) return
-        if (hadCache && reloadKey === 0 && !scopeChanged) {
-          setLoading(false)
-          return
-        }
-        console.error('Error loading skills:', error)
-        setLoadError(true)
-        setLoading(false)
-      }
+      const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+      const region = meRes.data?.region || null
+      const scopeRegion = campusScope === 'mine' ? region : null
+      const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
+      const list = namesRes.data || []
+      const groups = {}
+      list.forEach(n => {
+        const tile = tileFor(n.key)
+        if (tile) (groups[tile.name] ||= []).push(n.key)
+      })
+      const countsRes = namesRes.error
+        ? { data: {} }
+        : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
+      // Faces are a bonus: if this fails, cards show without them.
+      const faceGroups = { ...groups }
+      list.forEach(n => { if (!tileFor(n.key)) faceGroups[n.name] = [n.key] })
+      const facesRes = namesRes.error
+        ? { data: {} }
+        : await supabase.rpc('skill_group_faces', { p_groups: faceGroups, p_region: scopeRegion })
+      if (cancelled) return
+      const error = namesRes.error || countsRes.error
+      // A failed background refresh shouldn't wipe or break what's already showing.
+      if (error && hadCache && reloadKey === 0 && !scopeChanged) return
+      setMyRegion(region)
+      if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
+      setNames(list)
+      setTileCounts(countsRes.data || {})
+      setTileFaces(facesRes.data || {})
+      setLoading(false)
+      loadedScope.current = campusScope
+      if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, tileFaces: facesRes.data || {}, myRegion: region })
     }
     load()
     return () => { cancelled = true }
@@ -524,8 +506,13 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   const results = searching ? [] : found.people
 
   function handleMessageUser({ id, name, avatar }) {
-    // Name the skill being asked about when a skill is open.
-    const skill = names.find(n => n.name.toLowerCase() === trimmed.toLowerCase())?.name
+    // Name the skill being asked about: the card or skill that was opened,
+    // otherwise (a typed search) this person's skill that matched it.
+    const lower = trimmed.toLowerCase()
+    const opened = POPULAR_SKILLS.find(p => p.name.toLowerCase() === lower)
+      || names.find(n => n.name.toLowerCase() === lower)
+    const matched = found.people.find(p => p.userId === id)?.skills.find(s => s.score > 0)
+    const skill = opened?.name || matched?.name
     onStartChat?.({
       serviceTitle: skill ? `Service request: ${skill}` : 'Service request',
       listingId: null,

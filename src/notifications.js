@@ -41,6 +41,36 @@ export async function fetchNotifications(userId, limit = 20) {
   return { data: rows, error }
 }
 
+// Folds repeats into one row: likes on the same post, comments on the same
+// post, and messages from the same person. Expects newest first; each row
+// keeps the newest details, plus `count` and, for likes and comments, `others`.
+export function groupNotifications(rows) {
+  const groups = new Map()
+  for (const n of rows) {
+    const m = n.metadata || {}
+    const post = m.post_id || n.source_id
+    const key = m.help_skill || m.founder_alert ? n.id
+      : (n.type === 'like' || n.type === 'comment') && post ? `${n.type}:${post}`
+      : n.type === 'message' && n.source_user_id ? `message:${n.source_user_id}`
+      : n.id
+    const g = groups.get(key)
+    if (!g) {
+      groups.set(key, { row: n, count: 1, unread: !n.read, people: new Set([n.source_user_id]), others: m.others || 0 })
+    } else {
+      g.count += 1
+      g.unread = g.unread || !n.read
+      g.people.add(n.source_user_id)
+      g.others = Math.max(g.others, m.others || 0)
+    }
+  }
+  return [...groups.values()].map(g => ({
+    ...g.row,
+    read: !g.unread,
+    count: g.count,
+    others: Math.max(g.others, g.people.size - 1),
+  }))
+}
+
 export async function markNotificationsRead(userId) {
   if (!userId) return { error: null }
 

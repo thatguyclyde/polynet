@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Home, Handshake, Store, MessageCircle, UserCircle, WifiOff } from 'lucide-react'
 import { supabase } from './supabase'
 import { isExpiredAuthError, recoverExpiredSession } from './authRecovery'
-import { fetchNotifications, markNotificationsRead } from './notifications'
+import { fetchNotifications, markNotificationsRead, groupNotifications } from './notifications'
 import { clearCache, cacheGet, cacheSet, cacheReady } from './screenCache'
 import { useLive, myConversations } from './UseLive'
 import SplashScreen from './SplashScreen'
@@ -118,13 +118,13 @@ function notificationText(n) {
   // Rows made before the detailed triggers hold a generic sentence: don't quote it.
   const text = /^(Someone |You have a new)/.test(n.content || '') ? '' : n.content
   const quote = text ? `: “${text}”` : ''
-  if (n.type === 'like') {
-    const others = m.others > 0 ? ` and ${m.others} ${m.others === 1 ? 'other' : 'others'}` : ''
-    return `${who}${others} liked your post${quote}`
-  }
-  if (n.type === 'comment') return `${who} commented on your post${quote}`
+  const count = n.others ?? m.others ?? 0
+  const others = count > 0 ? ` and ${count} ${count === 1 ? 'other' : 'others'}` : ''
+  if (n.type === 'like') return `${who}${others} liked your post${quote}`
+  if (n.type === 'comment') return `${who}${others} commented on your post${quote}`
   if (m.help_skill) return `${who} needs help with ${m.help_skill}${quote}`
   if (n.type === 'message') {
+    if (n.count > 1) return `${n.count} new messages from ${who}${quote}`
     if (m.listing_title) return `${who} asked about ${m.listing_title}${quote}`
     if (m.is_request) return `New message request from ${who}${quote}`
     return `New message from ${who}${quote}`
@@ -418,7 +418,8 @@ function App() {
     loadNotifications()
   }, [session?.user?.id, notifTick])
 
-  const unreadNotifications = notifications.filter(n => !n.read).length
+  const grouped = groupNotifications(notifications)
+  const unreadNotifications = grouped.filter(n => !n.read).length
 
   async function handleNotificationsToggle() {
     const next = !showNotifications
@@ -828,7 +829,7 @@ function App() {
                           No notifications yet.
                         </div>
                       ) : (
-                        notifications.map(n => (
+                        grouped.map(n => (
                           <div key={n.id} onClick={() => handleNotificationOpen(n)} style={{
                             cursor: ['message', 'like', 'comment'].includes(n.type) || n.metadata?.help_skill || n.metadata?.founder_alert ? 'pointer' : 'default',
                             borderRadius: '12px', background: n.read ? 'transparent' : 'var(--app-accent-soft)',

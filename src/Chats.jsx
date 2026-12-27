@@ -9,6 +9,7 @@ import { useBackClose } from './UseBackClose'
 import PublicProfileCard from './PublicProfileCard'
 import { useTheme } from './ThemeContext'
 import { useLive, myConversations } from './UseLive'
+import { fetchAllRows } from './skillNames'
 
 const CHAT_BORDER_PURPLE = 'rgba(124,58,237,0.35)'
 const UNREAD_BLUE = '#1D9BF0'
@@ -560,6 +561,9 @@ function ChatActionSheet({ onClose, onDelete, onReport, onBlock, showBlock }) {
 
 function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
   const [conversations, setConversations] = useState(() => cacheFor(session.user.id).inbox || [])
+  const [filter, setFilter] = useState('all') // 'all' | 'requests' | 'polymart'
+  // Which chats hold a service request or a PolyMart item.
+  const [kinds, setKinds] = useState(() => cacheFor(session.user.id).kinds || { requests: new Set(), polymart: new Set() })
   const [loading, setLoading] = useState(() => !cacheFor(session.user.id).inbox)
   const [actionSheetFor, setActionSheetFor] = useState(null)
   const [confirmDeleteChat, setConfirmDeleteChat] = useState(null)
@@ -626,10 +630,32 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     if (!error) {
       cacheFor(session.user.id).inbox = data || []
       setConversations(data || [])
+      fetchKinds((data || []).map(c => c.id))
     }
     hasLoadedRef.current = true
     if (showLoading) setLoading(false)
   }
+
+  async function fetchKinds(ids) {
+    if (!ids.length) return
+    const { data, error } = await fetchAllRows(() => supabase
+      .from('chat_messages')
+      .select('conversation_id, ref_listing_id, ref_listing_title')
+      .in('conversation_id', ids)
+      .or('ref_listing_id.not.is.null,ref_listing_title.not.is.null')
+      .order('id'))
+    if (error) { console.error('Error sorting chats:', error.message); return }
+    const next = { requests: new Set(), polymart: new Set() }
+    data.forEach(m => {
+      const service = m.ref_listing_title?.startsWith('Service request')
+      next[service ? 'requests' : 'polymart'].add(m.conversation_id)
+    })
+    cacheFor(session.user.id).kinds = next
+    setKinds(next)
+  }
+
+  const shown = conversations.filter(c =>
+    filter === 'all' || kinds[filter].has(c.id) || (filter === 'polymart' && c.listing_id))
 
   function openThread(c) {
     const isSelfChat = c.buyer_id === c.seller_id
@@ -773,6 +799,16 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             Messages
           </h1>
         </div>
+        <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+          {[['all', 'All'], ['requests', 'Requests'], ['polymart', 'PolyMart']].map(([id, label]) => (
+            <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id} style={{
+              padding: '6px 14px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
+              border: filter === id ? '1px solid transparent' : '1px solid var(--app-border)',
+              background: filter === id ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'transparent',
+              color: filter === id ? '#fff' : 'var(--text-muted)',
+            }}>{label}</button>
+          ))}
+        </div>
       </div>
 
       {/* No independent scroll container here on purpose — App.jsx's page
@@ -794,9 +830,13 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No chats yet. Find someone in Skills and say hello.</p>
         </div>
+      ) : shown.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: '13px', textAlign: 'center', padding: '60px 30px' }}>
+          {filter === 'requests' ? 'No service requests yet.' : 'No PolyMart chats yet.'}
+        </p>
       ) : (
         <div style={{ padding: '4px 12px' }}>
-          {conversations.map((c, idx) => {
+          {shown.map((c, idx) => {
             const isSelfChat = c.buyer_id === c.seller_id
             const isBuyer = c.buyer_id === session.user.id
             const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
@@ -804,7 +844,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             const isOtherAdmin = !isSelfChat && !!otherProfile?.is_admin
             const isPendingForMe = c.status === 'pending' && !isSelfChat && session.user.id === c.seller_id
             const unread = isUnreadForMe(c, session.user.id)
-            const isLast = idx === conversations.length - 1
+            const isLast = idx === shown.length - 1
             return (
               <div
                 key={c.id}
