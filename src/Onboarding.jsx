@@ -219,8 +219,9 @@ function Header({ step, title, sub, onBack }) {
         <div style={s.progressRow}>
           <div style={s.bar(step >= 1)} />
           <div style={s.bar(step >= 2)} />
+          <div style={s.bar(step >= 3)} />
         </div>
-        <span style={s.stepText}>{step} of 2</span>
+        <span style={s.stepText}>{step} of 3</span>
       </div>
       <h2 style={s.title}>{title}</h2>
       <p style={s.sub}>{sub}</p>
@@ -471,7 +472,6 @@ function StepProfile({ session, onNext, onBack }) {
 function StepSkills({ session, onNext, onBack }) {
   const [mySkills, setMySkills] = useState([])
   const [search, setSearch] = useState('')
-  const [whatsapp, setWhatsapp] = useState('') // optional
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -493,36 +493,20 @@ function StepSkills({ session, onNext, onBack }) {
 
   async function handleNext() {
     setError('')
-
-    // WhatsApp is optional, but if something was typed it has to be a real number.
-    const waDigits = whatsapp.trim() ? normalizeWhatsAppNumber(whatsapp) : null
-    if (whatsapp.trim() && !waDigits) {
-      return setError("That WhatsApp number doesn't look right. Example: 071 188 1821")
-    }
+    if (mySkills.length === 0) return onNext()
 
     setLoading(true)
-    if (mySkills.length > 0) {
-      await supabase.from('skills').insert(
-        mySkills.map(skill => ({ user_id: session.user.id, skill_name: skill }))
-      )
-    }
-
-    // Saved on its own and never blocks finishing: if it fails, the person can
-    // add the number later from Edit Profile.
-    if (waDigits) {
-      const { error: waErr } = await supabase
-        .from('profiles')
-        .update({ whatsapp_number: waDigits })
-        .eq('id', session.user.id)
-      if (waErr) console.error('Could not save WhatsApp number:', waErr.message)
-    }
-
+    const { error: saveErr } = await supabase.from('skills').insert(
+      mySkills.map(skill => ({ user_id: session.user.id, skill_name: skill }))
+    )
+    setLoading(false)
+    if (saveErr) return setError("Your skills didn't save. Check your internet and try again.")
     onNext()
   }
 
   return (
     <div style={s.page}>
-      <Header step={2} title="What are your skills?" sub="Help others find you" onBack={onBack} />
+      <Header step={2} title="What are you good at?" sub="Pick anything you can do" onBack={onBack} />
 
       {/* Only the suggestion list scrolls here; header and button stay put */}
       <div style={{ ...s.body, overflowY: 'hidden', paddingTop: '10px' }}>
@@ -547,19 +531,19 @@ function StepSkills({ session, onNext, onBack }) {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search, or type your own skill..."
+          placeholder="Search or type a skill..."
           style={{ ...s.input, flexShrink: 0 }}
         />
 
         {search.trim().length < 2 && (
           <p style={{ margin: '7px 2px 0', fontSize: '11.5px', color: 'var(--text-muted)', flexShrink: 0 }}>
-            Not on the list? Type your own skill and tap Add.
+            Don't see it? Type it and tap Add.
           </p>
         )}
 
         {search.trim().length > 1 && !known.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
           <div style={{ ...s.customChip, flexShrink: 0 }} onClick={() => addSkill(search.trim())}>
-            + Add "{search.trim()}" as a custom skill
+            + Add "{search.trim()}"
           </div>
         )}
 
@@ -576,32 +560,75 @@ function StepSkills({ session, onNext, onBack }) {
         {error && <p style={s.error}>{error}</p>}
 
         <p style={{ margin: '0 0 8px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
-          {mySkills.length === 0 ? 'Pick a few so people can find you' : `${mySkills.length} skill${mySkills.length === 1 ? '' : 's'} added`}
+          {mySkills.length === 0 ? 'So people can find you' : `${mySkills.length} skill${mySkills.length === 1 ? '' : 's'} added`}
         </p>
 
-        {/* Optional WhatsApp number — compact single row */}
+        <button onClick={handleNext} disabled={loading} style={s.nextBtn}>
+          {loading ? 'Saving...' : (
+            <>
+              {mySkills.length === 0 ? 'Skip for now' : 'Next'}
+              <Icon name="chevronRight" size={17} color="#fff" />
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Optional WhatsApp number, on its own screen so it isn't missed.
+function StepPhone({ session, onNext }) {
+  const [whatsapp, setWhatsapp] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleNext() {
+    setError('')
+    if (!whatsapp.trim()) return onNext()
+    const digits = normalizeWhatsAppNumber(whatsapp)
+    if (!digits) return setError("That number doesn't look right. Example: 071 188 1821")
+
+    setLoading(true)
+    const { error: saveErr } = await supabase
+      .from('profiles')
+      .update({ whatsapp_number: digits })
+      .eq('id', session.user.id)
+    setLoading(false)
+    if (saveErr) return setError("Your number didn't save. Try again, or clear the box to skip.")
+    onNext()
+  }
+
+  return (
+    <div style={s.page}>
+      <Header step={3} title="Your WhatsApp number" sub="So buyers can reach you" />
+
+      <div style={{ ...s.body, paddingTop: '18px' }}>
         <div style={{ position: 'relative' }}>
           <span style={{ position: 'absolute', left: '13px', top: '50%', transform: 'translateY(-50%)', display: 'flex', pointerEvents: 'none' }}>
             <Icon name="whatsapp" size={17} color={WHATSAPP_GREEN} />
           </span>
-          <input
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={whatsapp}
-            onChange={e => { setWhatsapp(e.target.value.replace(/[^0-9+ ]/g, '')); setError('') }}
-            placeholder="WhatsApp number (optional)"
-            style={{ ...s.input, padding: '10px 14px 10px 39px' }}
-          />
+        <input
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          aria-label="WhatsApp number"
+          value={whatsapp}
+          onChange={e => { setWhatsapp(e.target.value.replace(/[^0-9+ ]/g, '')); setError('') }}
+          placeholder="e.g. 071 188 1821"
+          style={{ ...s.input, paddingLeft: '39px' }}
+        />
         </div>
-        <p style={{ margin: '5px 2px 10px', fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-          Shown to buyers on your PolyMart listings. You can change or remove it anytime in Edit Profile.
+        <p style={{ margin: '8px 2px', fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          Shown to buyers on your PolyMart listings. You can change or remove it later in Edit Profile.
         </p>
+      </div>
 
+      <div style={s.footer}>
+        {error && <p style={s.error}>{error}</p>}
         <button onClick={handleNext} disabled={loading} style={s.nextBtn}>
-          {loading ? 'Finishing...' : (
+          {loading ? 'Saving...' : (
             <>
-              Finish
+              {whatsapp.trim() ? 'Finish' : 'Skip for now'}
               <Icon name="chevronRight" size={17} color="#fff" />
             </>
           )}
@@ -612,14 +639,16 @@ function StepSkills({ session, onNext, onBack }) {
 }
 
 function Onboarding({ session, onComplete }) {
-  const [flow, setFlow] = useState('profile') // profile | skills
+  const [flow, setFlow] = useState('profile') // profile | skills | phone
 
   // Phone back button on the skills step goes back to the profile step.
   useBackClose(flow === 'skills', () => setFlow('profile'), 'onboarding-skills')
 
   const content = flow === 'profile'
     ? <StepProfile session={session} onNext={() => setFlow('skills')} />
-    : <StepSkills session={session} onNext={() => onComplete()} onBack={() => setFlow('profile')} />
+    : flow === 'skills'
+      ? <StepSkills session={session} onNext={() => setFlow('phone')} onBack={() => setFlow('profile')} />
+      : <StepPhone session={session} onNext={() => onComplete()} />
 
   return (
     <AnimatePresence mode="wait">
