@@ -837,7 +837,7 @@ function App() {
                             padding: '10px 10px', marginBottom: '8px',
                           }}>
                             <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-strong)', marginBottom: '4px' }}>
-                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : n.metadata?.help_skill ? 'Help request' : n.metadata?.founder_alert ? 'Report' : 'Update'}
+                              {n.type === 'message' ? 'Message' : n.type === 'like' ? 'Like' : n.type === 'comment' ? 'Comment' : n.metadata?.help_skill ? 'Help request' : n.metadata?.founder_alert ? 'Report' : n.metadata?.profile_views ? 'Profile views' : 'Update'}
                             </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--text-body)', lineHeight: 1.4 }}>
                               {notificationText(n)}

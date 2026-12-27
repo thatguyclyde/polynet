@@ -654,8 +654,10 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     setKinds(next)
   }
 
-  const shown = conversations.filter(c =>
-    filter === 'all' || kinds[filter].has(c.id) || (filter === 'polymart' && c.listing_id))
+  // How many chats have something unread under each filter, like the bell.
+  const inFilter = (c, id) => id === 'all' || kinds[id].has(c.id) || (id === 'polymart' && !!c.listing_id)
+  const unreadIn = id => conversations.filter(c => inFilter(c, id) && isUnreadForMe(c, session.user.id)).length
+  const shown = conversations.filter(c => inFilter(c, filter))
 
   function openThread(c) {
     const isSelfChat = c.buyer_id === c.seller_id
@@ -806,7 +808,17 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
               border: filter === id ? '1px solid transparent' : '1px solid var(--app-border)',
               background: filter === id ? 'linear-gradient(135deg, #7C3AED, #A855F7)' : 'transparent',
               color: filter === id ? '#fff' : 'var(--text-muted)',
-            }}>{label}</button>
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+            }}>
+              {label}
+              {unreadIn(id) > 0 && (
+                <span style={{
+                  minWidth: '16px', height: '16px', borderRadius: '999px', background: '#EF4444', color: '#fff',
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: '9px', fontWeight: 800, lineHeight: 1, padding: '0 4px',
+                }}>{unreadIn(id) > 9 ? '9+' : unreadIn(id)}</span>
+              )}
+            </button>
           ))}
         </div>
       </div>

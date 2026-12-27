@@ -27,6 +27,8 @@ Deno.serve(async (req) => {
 
   // "Your report was submitted" is only for the in-app list, not the lock screen.
   if (n.type === "report") return new Response("skipped", { status: 200 });
+  // The weekly profile-views count stays in the bell only.
+  if (n.metadata?.profile_views) return new Response("skipped", { status: 200 });
 
   // The person the notification is for.
   const userId = n.user_id ?? n.recipient_id ?? n.receiver_id;

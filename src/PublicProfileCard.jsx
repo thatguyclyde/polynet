@@ -50,6 +50,8 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
       setRecError('')
       const me = session.user.id
       const isSelf = userId === me
+      // Counted once a week per viewer; a failure here must not affect the card.
+      if (!isSelf) supabase.rpc('record_profile_view', { p_profile: userId }).then(() => {})
       const [
         { data: profileData, error: profileErr },
         { data: skillData, error: skillErr },
