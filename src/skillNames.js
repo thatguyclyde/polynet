@@ -1,5 +1,8 @@
 import { supabase } from './supabase'
 
+// The most skills one profile can list. The database enforces the same number.
+export const MAX_SKILLS = 5
+
 // Supabase returns a limited number of rows per request, so ask in batches
 // until there are none left.
 export async function fetchAllRows(makeQuery) {

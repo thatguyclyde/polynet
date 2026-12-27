@@ -1,4 +1,4 @@
-import { fetchAllRows, skillMatches, uniqueSkills } from './skillNames'
+import { fetchAllRows, skillMatches, uniqueSkills, MAX_SKILLS } from './skillNames'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -485,7 +485,7 @@ function StepSkills({ session, onNext, onBack }) {
   const filtered = known.filter(sk => skillMatches(sk, search) && !mySkills.includes(sk))
 
   function addSkill(name) {
-    if (!mySkills.includes(name)) {
+    if (!mySkills.includes(name) && mySkills.length < MAX_SKILLS) {
       setMySkills(prev => [...prev, name])
       setSearch('')
     }
@@ -541,7 +541,7 @@ function StepSkills({ session, onNext, onBack }) {
           </p>
         )}
 
-        {search.trim().length > 1 && !known.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
+        {mySkills.length < MAX_SKILLS && search.trim().length > 1 && !known.find(sk => sk.toLowerCase() === search.trim().toLowerCase()) && (
           <div style={{ ...s.customChip, flexShrink: 0 }} onClick={() => addSkill(search.trim())}>
             + Add "{search.trim()}"
           </div>
@@ -549,7 +549,7 @@ function StepSkills({ session, onNext, onBack }) {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', marginTop: '10px', flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: '10px' }}>
           {filtered.slice(0, 60).map(skill => (
-            <div key={skill} style={s.skillChip} onClick={() => addSkill(skill)}>
+            <div key={skill} style={{ ...s.skillChip, opacity: mySkills.length >= MAX_SKILLS ? 0.4 : 1 }} onClick={() => addSkill(skill)}>
               + {skill}
             </div>
           ))}
@@ -560,7 +560,7 @@ function StepSkills({ session, onNext, onBack }) {
         {error && <p style={s.error}>{error}</p>}
 
         <p style={{ margin: '0 0 8px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
-          {mySkills.length === 0 ? 'So people can find you' : `${mySkills.length} skill${mySkills.length === 1 ? '' : 's'} added`}
+          {mySkills.length === 0 ? 'So people can find you' : mySkills.length >= MAX_SKILLS ? `${MAX_SKILLS} of ${MAX_SKILLS} added, that's the limit` : `${mySkills.length} of ${MAX_SKILLS} skills added`}
         </p>
 
         <button onClick={handleNext} disabled={loading} style={s.nextBtn}>

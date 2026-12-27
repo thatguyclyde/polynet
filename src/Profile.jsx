@@ -1,4 +1,4 @@
-import { fetchAllRows, skillMatches } from './skillNames'
+import { fetchAllRows, skillMatches, MAX_SKILLS } from './skillNames'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -787,6 +787,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
       setSkillSearch('')
       return
     }
+    if (skills.length >= MAX_SKILLS) return
     const { data, error } = await supabase
       .from('skills')
       .insert({ user_id: session.user.id, skill_name: trimmed })
@@ -1327,7 +1328,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
             )}
 
             <div style={cardStyle}>
-              <div style={miniLabel}>Skills</div>
+              <div style={miniLabel}>Skills ({skills.length}/{MAX_SKILLS})</div>
               {skills.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                   {skills.map(skill => (
@@ -1338,6 +1339,11 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
                   ))}
                 </div>
               )}
+              {skills.length >= MAX_SKILLS ? (
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  You can list up to {MAX_SKILLS} skills. Remove one to add another.
+                </div>
+              ) : (
               <div style={{ position: 'relative' }}>
                 <input
                   value={skillSearch}
@@ -1366,6 +1372,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             <div style={cardStyle}>

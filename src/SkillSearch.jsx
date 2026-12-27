@@ -18,7 +18,7 @@ const CATEGORIES = ['All', 'Beauty', 'Tech', 'Creative', 'Food', 'Trades', 'Stud
 const CATEGORY_BY_ICON = {
   Beauty:   ['hand', 'nails', 'hair', 'comb', 'scissors', 'sparkle', 'eye', 'needle', 'shirt'],
   Tech:     ['phone', 'laptop', 'code', 'python', 'cpp', 'terminal', 'webpage', 'react', 'braces', 'database', 'chart'],
-  Creative: ['palette', 'camera', 'film', 'music', 'party', 'share', 'pencil', 'brush', 'mic'],
+  Creative: ['palette', 'camera', 'film', 'music', 'party', 'share', 'pencil', 'brush', 'mic', 'layout'],
   Food:     ['chef', 'cake'],
   Trades:   ['flame', 'bolt', 'wrench', 'hammer', 'car', 'gear'],
   Study:    ['book', 'doc', 'pen', 'globe'],
@@ -74,7 +74,7 @@ const POPULAR_SKILLS = [
 // dependency on which names Icon.jsx happens to support.
 const SKILL_ICONS = {
   nails:    <><rect x="7" y="11" width="10" height="10" rx="2.5" /><path d="M9.5 11V8h5v3M11 8V3h2v5" /></>,
-  hair:     <><path d="M6 3l6 3.5L18 3M6 8.5l6 3.5 6-3.5M6 14l6 3.5 6-3.5" /><path d="M10 20l2 1.5 2-1.5" /></>,
+  hair:     <><path d="M9 3c0 3 6 3 6 6s-6 3-6 6 3 3 3 3" /><path d="M15 3c0 3-6 3-6 6s6 3 6 6-3 3-3 3" /><path d="M12 18v3M10 21l2-2 2 2" /></>,
   comb:     <><rect x="3" y="8" width="18" height="6" rx="1.5" /><path d="M6 14v4M9 14v4M12 14v4M15 14v4M18 14v4" /></>,
   scissors: <><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><path d="M8 7.5 20 18M8 16.5 20 6" /></>,
   sparkle:  <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" /></>,
@@ -89,7 +89,7 @@ const SKILL_ICONS = {
   doc:      <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
   chef:     <><path d="M7 14a4 4 0 0 1-.5-7.9A5 5 0 0 1 16.5 6 4 4 0 0 1 17 14z" /><path d="M7 14v6h10v-6M7 17h10" /></>,
   cake:     <><path d="M4 20h16v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z" /><path d="M4 16c2 1.5 3.5 1.5 5 0s3-1.5 5 0 3.5 1.5 6 0" /><path d="M12 12V8M12 5.5v.5" /></>,
-  needle:   <><path d="M12 7a2.5 2.5 0 1 0-2.5-2.5" /><path d="M12 7v2.2L3.4 15.6A1.2 1.2 0 0 0 4.1 18h15.8a1.2 1.2 0 0 0 .7-2.4L12 9.2" /></>,
+  needle:   <><path d="M20 4 8 16l-4 4" /><ellipse cx="17" cy="7" rx="1" ry="2.6" transform="rotate(45 17 7)" /><path d="M18 6c3-2 1-5-2-3s-9 3-10 7 5 3 5 6-3 4-6 3" /></>,
   shirt:    <><path d="M8 3L3 6l2.5 4L8 9v12h8V9l2.5 1L21 6l-5-3a4 4 0 0 1-8 0z" /></>,
   flame:    <><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3.5-7-.5 1.5-1.5 2.5-2.5 3 .3-3-1-6-3-8-.5 3-3 5-4 7.5C4.5 12.5 5 22 12 22z" /></>,
   bolt:     <><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></>,
@@ -117,6 +117,7 @@ const SKILL_ICONS = {
   globe:    <><circle cx="12" cy="12" r="9" /><path d="M3 12h18" /><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z" /></>,
   mic:      <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
   hand:     <><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11" /><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11" /><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7-2.5 0-4-1.2-5.5-3.5L3 13.5a1.5 1.5 0 0 1 2.5-1.5L8 14.5" /></>,
+  layout:   <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11M12.5 13h5M12.5 16.5h3" /></>,
   star:     <><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></>,
 }
 
@@ -136,6 +137,12 @@ function SkillGlyph({ icon, size = 34 }) {
 // catalog above). Checked in order, first match wins, so keep specific
 // rules (e.g. JavaScript) above broader ones (e.g. Java).
 const ICON_RULES = [
+  [/\bui\b|\bux\b|ui\/ux|user interface|product design|figma|prototyp/, 'layout'],
+  [/weld|soldering metal/, 'flame'],
+  [/electrician|electrical|wiring|solar|socket/, 'bolt'],
+  [/plumb|mechanic(?!al draw)|motor repair|auto repair/, 'wrench'],
+  [/carpent|woodwork|joinery|furniture|brick|block ?laying|masonry|construction|tiling|plaster/, 'hammer'],
+  [/fabricat|fitting|turning|machining/, 'gear'],
   [/python|\bpy\b|django|flask|pandas/, 'python'],
   [/c\+\+|\bcpp\b|^c$|arduino|embedded/, 'cpp'],
   [/react|next\.?js|redux|vue|angular|svelte/, 'react'],
@@ -620,18 +627,16 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                     onClick={() => openSkill(sk.name)}
                     onKeyDown={e => { if (e.key === 'Enter') openSkill(sk.name) }}
                     style={{
-                      background: 'var(--card-bg)', borderRadius: '20px', overflow: 'hidden',
-                      border: '1px solid var(--app-border)', cursor: 'pointer',
-                      boxShadow: '0 6px 18px rgba(124,58,237,0.10), 0 1px 3px rgba(0,0,0,0.05)',
+                      position: 'relative', background: gradientFor(sk.name), borderRadius: '20px', overflow: 'hidden',
+                      cursor: 'pointer', boxShadow: '0 6px 18px rgba(124,58,237,0.18)',
                       display: 'flex', flexDirection: 'column',
                     }}
                   >
-                    <div style={{
-                      position: 'relative', height: '88px', overflow: 'hidden', background: gradientFor(sk.name),
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      <div style={{ position: 'absolute', right: '-18px', bottom: '-28px', width: '84px', height: '84px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)' }} />
-                      <div style={{ position: 'absolute', left: '-14px', top: '-20px', width: '48px', height: '48px', borderRadius: '50%', background: 'rgba(255,255,255,0.11)' }} />
+                    {/* Decoration and shade span the whole card, so there is no seam */}
+                    <div style={{ position: 'absolute', right: '-22px', top: '46px', width: '96px', height: '96px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
+                    <div style={{ position: 'absolute', left: '-14px', top: '-20px', width: '58px', height: '58px', borderRadius: '50%', background: 'rgba(255,255,255,0.11)' }} />
+                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 42%, rgba(0,0,0,0.42) 64%, rgba(0,0,0,0.58) 100%)' }} />
+                    <div style={{ position: 'relative', height: '82px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {/* Soft glow + glass disc behind the icon */}
                       <div style={{
                         position: 'relative', width: '54px', height: '54px', borderRadius: '50%',
@@ -654,15 +659,15 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                         </div>
                       )}
                     </div>
-                    <div style={{ padding: '10px 12px 12px', flex: 1 }}>
+                    <div style={{ position: 'relative', padding: '4px 12px 12px', flex: 1, textAlign: 'center', textShadow: '0 1px 4px rgba(24,8,56,0.45)' }}>
                       {/* Up to two lines, so longer names are never cut off */}
                       <div style={{
-                        fontSize: '13px', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1.25,
-                        minHeight: '32px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                        fontSize: '13px', fontWeight: 800, color: '#fff', lineHeight: 1.25,
+                        minHeight: '32px', alignContent: 'center', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                       }}>
                         {sk.name}
                       </div>
-                      <div style={{ fontSize: '10.5px', fontWeight: 600, marginTop: '5px', color: sk.count === 0 ? 'var(--app-accent)' : 'var(--text-muted)' }}>
+                      <div style={{ fontSize: '10.5px', fontWeight: 600, marginTop: '4px', color: 'rgba(255,255,255,0.86)' }}>
                         {sk.count === 0 ? 'Be the first' : categoryFor(sk.icon) === 'Other' ? 'Offered by students' : `${categoryFor(sk.icon)} · ${sk.count === 1 ? '1 person' : `${sk.count} people`}`}
                       </div>
                     </div>
