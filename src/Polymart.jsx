@@ -434,8 +434,14 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
     setRemovingId(null)
   }
 
-  return (
-    <>
+  // Drawn over the whole app (like the report sheet) so that scrolling here
+  // is never picked up by the tab swipe or the list behind.
+  return createPortal(
+    <div
+      onTouchStart={e => e.stopPropagation()}
+      onTouchMove={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
+    >
       <motion.div
         key="my-listings-backdrop"
         initial={{ opacity: 0 }}
@@ -443,7 +449,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
         onClick={onClose}
-        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 250 }}
+        style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 250, touchAction: 'none' }}
       />
       <div style={{
         position: 'fixed', inset: 0, zIndex: 260,
@@ -458,7 +464,8 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
           exit={{ opacity: 0, scale: 0.94, y: 16 }}
           transition={{ type: 'spring', stiffness: 260, damping: 26 }}
           style={{
-            width: '100%', maxWidth: '400px', maxHeight: '84vh',
+            width: '100%', maxWidth: '400px', maxHeight: '100%',
+            fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif',
             background: 'var(--card-bg)', borderRadius: '24px',
             boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
             display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -472,7 +479,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
             </div>
           </div>
 
-          <div style={{ overflowY: 'auto', flex: 1, padding: '16px 16px 20px' }}>
+          <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, padding: '16px 16px 20px', touchAction: 'pan-y', overscrollBehavior: 'contain' }}>
            {loading ? (
               <MyListingsSkeleton />
             ) : listings.length === 0 ? (
@@ -541,7 +548,8 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
           />
         )}
       </AnimatePresence>
-    </>
+    </div>,
+    document.body
   )
 }
 
@@ -555,7 +563,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const keyCat = `${uid}:mart:cat`
   const keyListings = (s) => `${uid}:mart:listings:${s}`
   const [init] = useState(() => {
-    const scope0 = 'all' // always open on All campuses, like Home
+    const scope0 = 'mine' // always open on the person's own campus
     return {
       scope0,
       cat: cacheGet(keyCat)?.data || 'all',
