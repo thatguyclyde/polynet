@@ -1,3 +1,4 @@
+import { RECONNECTED } from './useReconnect'
 import { useEffect, useRef } from 'react'
 import { supabase } from './supabase'
 
@@ -44,6 +45,9 @@ export function useLive(key, listeners, refresh) {
       if (live) wasLive = true
     })
 
+    // Back from no internet: refresh now instead of waiting for the next check.
+    window.addEventListener(RECONNECTED, run)
+
     const onVisible = () => { if (document.visibilityState === 'visible') run() }
     document.addEventListener('visibilitychange', onVisible)
     const fallback = setInterval(() => {
@@ -55,6 +59,7 @@ export function useLive(key, listeners, refresh) {
       clearTimeout(timer)
       clearInterval(fallback)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener(RECONNECTED, run)
       supabase.removeChannel(channel)
     }
   }, [key])

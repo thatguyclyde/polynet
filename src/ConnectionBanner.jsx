@@ -1,3 +1,4 @@
+import { RECONNECTED } from './useReconnect'
 import { useEffect, useRef, useState } from 'react'
 
 // A thin strip that slides down from the top: red while there's no internet,
@@ -25,6 +26,7 @@ function ConnectionBanner() {
       if (!offline.current) return
       offline.current = false
       setStatus('online')
+      window.dispatchEvent(new Event(RECONNECTED))
       setVisible(true)
       hideTimer = setTimeout(() => setVisible(false), 2500)
     }

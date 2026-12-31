@@ -1,3 +1,4 @@
+import { useReconnect } from './useReconnect'
 import { createPortal } from 'react-dom'
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -750,6 +751,13 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     if (kind !== 'all') query = query.eq('post_kind', kind)
     return query
   }
+
+  useReconnect(() => {
+    if (!regionLoaded) return
+    fetchMyAvatar()
+    fetchMyLikes()
+    fetchPosts(false, posts.length)
+  })
 
   async function fetchPosts(showLoading = true, loaded = 0) {
     const fetchScope = scope

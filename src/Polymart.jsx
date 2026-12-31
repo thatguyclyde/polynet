@@ -1,3 +1,4 @@
+import { useReconnect } from './useReconnect'
 import { createPortal } from 'react-dom'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -386,6 +387,8 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
     fetchMyListings()
   }, [])
 
+  useReconnect(() => fetchMyListings())
+
   async function fetchMyListings() {
     setLoading(true)
     const { data, error } = await supabase
@@ -757,6 +760,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
     if (before) query = query.lt('created_at', before)
     return query
   }
+
+  useReconnect(() => { if (regionLoaded) fetchListings(false, listings.length) })
 
   async function fetchListings(showLoading = true, loaded = 0) {
     const view = `${scope}:${activeCat}`

@@ -1,3 +1,4 @@
+import { useReconnect } from './useReconnect'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -343,7 +344,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       if (cancelled) return
       const error = namesRes.error || countsRes.error
       // A failed background refresh shouldn't wipe or break what's already showing.
-      if (error && hadCache && reloadKey === 0 && !scopeChanged) return
+      if (error && hadCache && !scopeChanged) return
       setMyRegion(region)
       if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
       setNames(list)
@@ -490,6 +491,14 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     }, 250)
     return () => clearTimeout(t)
   }, [searchId])
+
+  // Back online: reload the cards, and the open results if there are any.
+  useReconnect(async () => {
+    setReloadKey(k => k + 1)
+    if (!searchId || Object.keys(matches).length === 0) return
+    const page = await fetchPeople(0)
+    if (latestSearch.current === searchId && !page.error) setFound({ id: searchId, ...page })
+  })
 
   async function loadMore() {
     if (loadingMore) return

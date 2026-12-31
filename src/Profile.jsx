@@ -1,3 +1,4 @@
+import { useReconnect } from './useReconnect'
 import { fetchAllRows, skillMatches, MAX_SKILLS } from './skillNames'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -714,6 +715,9 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
   useEffect(() => {
     fetchProfile()
   }, [])
+
+  // Not while editing, so typing is never overwritten.
+  useReconnect(() => { if (!editMode) fetchProfile() })
 
   async function fetchProfile() {
     const [{ data }, { data: skillData }, { data: platformSkills }, { data: waData }] = await Promise.all([
