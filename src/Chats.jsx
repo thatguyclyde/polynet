@@ -483,35 +483,22 @@ function isUnreadForMe(c, myId) {
   return new Date(c.last_message_at) > new Date(myLastRead)
 }
 
-// Deletes a conversation and verifies the row was actually removed — if RLS
-// silently blocks it (zero rows affected, no thrown error), this surfaces
-// that as a real failure instead of pretending it worked.
+// Removes a chat from your own list only. The other person keeps it, and the
+// messages stay stored in case something needs to be checked later.
 async function deleteConversationVerified(conversationId) {
-  const { data, error } = await supabase
-    .from('conversations')
-    .delete()
-    .eq('id', conversationId)
-    .select('id')
-
-  if (error) {
-    console.error('Error deleting conversation:', error.message)
-    return { ok: false }
-  }
-  if (!data || data.length === 0) {
-    console.error('Delete affected 0 rows — likely blocked by RLS permissions.')
+  const { data, error } = await supabase.rpc('delete_chat_for_me', { p_id: conversationId })
+  if (error || !data) {
+    console.error('Error deleting chat:', error?.message)
     return { ok: false }
   }
   return { ok: true }
 }
 
-function otherPartyOf(c, myId) {
-  const isSelfChat = c.buyer_id === c.seller_id
-  const isBuyer = c.buyer_id === myId
-  const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
-  return {
-    otherUserId: isBuyer ? c.seller_id : c.buyer_id,
-    otherName: isSelfChat ? 'You' : (getDisplayName(otherProfile)),
-  }
+// True while a chat you deleted has had nothing new since.
+function isClearedForMe(c, myId) {
+  const cleared = myId === c.buyer_id ? c.buyer_cleared : c.seller_cleared
+  if (!cleared) return false
+  return new Date(c.last_message_at || c.created_at) <= new Date(cleared)
 }
 
 function ChatActionSheet({ onClose, onDelete, onReport, onBlock, showBlock }) {
@@ -620,7 +607,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       .from('conversations')
       .select(`
         id, listing_id, buyer_id, seller_id, status, last_message, last_message_at, created_at,
-        buyer_last_read_at, seller_last_read_at, last_sender_id,
+        buyer_last_read_at, seller_last_read_at, last_sender_id, buyer_cleared, seller_cleared,
         buyer:profiles!conversations_buyer_id_fkey(full_name, avatar_url, is_admin, admin_title),
         seller:profiles!conversations_seller_id_fkey(full_name, avatar_url, is_admin, admin_title)
       `)
@@ -628,9 +615,15 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
       .order('last_message_at', { ascending: false })
     if (error) console.error('Error fetching conversations:', error.message)
     if (!error) {
-      cacheFor(session.user.id).inbox = data || []
-      setConversations(data || [])
-      fetchKinds((data || []).map(c => c.id))
+      const list = (data || []).filter(c => !isClearedForMe(c, session.user.id))
+      // Don't preview a last message you've deleted.
+      const { data: hidden } = await supabase.from('message_hidden')
+        .select('conversation_id, latest_at').not('latest_at', 'is', null)
+      const mine = list.map(c => (hidden || []).some(h => h.conversation_id === c.id && h.latest_at === c.last_message_at)
+        ? { ...c, last_message: 'You deleted this message' } : c)
+      cacheFor(session.user.id).inbox = mine
+      setConversations(mine)
+      fetchKinds(mine.map(c => c.id))
     }
     hasLoadedRef.current = true
     if (showLoading) setLoading(false)
@@ -665,7 +658,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
     const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
     onOpenThread({
       id: c.id,
-      otherName: isSelfChat ? 'You' : (getDisplayName(otherProfile)),
+      otherName: isSelfChat ? 'You' : (getDisplayName(otherProfile, 'Deleted account')),
       otherAvatar: otherProfile?.avatar_url || null,
       otherUserId: isBuyer ? c.seller_id : c.buyer_id,
       otherIsAdmin: !isSelfChat && !!otherProfile?.is_admin,
@@ -852,7 +845,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             const isSelfChat = c.buyer_id === c.seller_id
             const isBuyer = c.buyer_id === session.user.id
             const otherProfile = isSelfChat ? c.buyer : (isBuyer ? c.seller : c.buyer)
-            const otherName = isSelfChat ? 'You' : (getDisplayName(otherProfile))
+            const otherName = isSelfChat ? 'You' : (getDisplayName(otherProfile, 'Deleted account'))
             const isOtherAdmin = !isSelfChat && !!otherProfile?.is_admin
             const isPendingForMe = c.status === 'pending' && !isSelfChat && session.user.id === c.seller_id
             const unread = isUnreadForMe(c, session.user.id)
@@ -913,7 +906,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
             onDelete={() => { const c = actionSheetFor; setActionSheetFor(null); setConfirmDeleteChat(c) }}
             onReport={() => { const c = actionSheetFor; setActionSheetFor(null); setReportChatTarget(c) }}
             onBlock={() => { const c = actionSheetFor; setActionSheetFor(null); setConfirmBlockChat(c) }}
-            showBlock={actionSheetFor.buyer_id !== actionSheetFor.seller_id && !blockedIds.has(otherPartyOf(actionSheetFor, session.user.id).otherUserId)}
+            showBlock={actionSheetFor.buyer_id !== actionSheetFor.seller_id && !!otherPartyOf(actionSheetFor, session.user.id).otherUserId && !blockedIds.has(otherPartyOf(actionSheetFor, session.user.id).otherUserId)}
           />
         )}
       </AnimatePresence>
@@ -922,7 +915,7 @@ function Inbox({ session, onOpenThread, isDark, refreshSignal }) {
         {confirmDeleteChat && (
           <ConfirmSheet
             title="Delete this chat?"
-            body="This will remove the conversation permanently. This can't be undone."
+            body="This removes it from your chats only. The other person still has it."
             confirmLabel="Delete Chat"
             danger
             onConfirm={performDeleteChat}
@@ -993,14 +986,18 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
   }
   const [reportSheetOpen, setReportSheetOpen] = useState(false)
   const [infoNotice, setInfoNotice] = useState(null) // { title, body }
-  const [deleteMessageId, setDeleteMessageId] = useState(null)
+  const [selected, setSelected] = useState(() => new Set())
+  const [confirmDeleteMessages, setConfirmDeleteMessages] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const selecting = selected.size > 0
 
   useBackClose(showActionSheet, () => setShowActionSheet(false), 'thread-actions')
   useBackClose(confirmDeleteChatOpen, () => setConfirmDeleteChatOpen(false), 'thread-confirm-delete')
   useBackClose(confirmDeleteRequestOpen, () => setConfirmDeleteRequestOpen(false), 'thread-confirm-request')
   useBackClose(confirmBlockOpen, () => setConfirmBlockOpen(false), 'thread-confirm-block')
   useBackClose(reportSheetOpen, () => setReportSheetOpen(false), 'thread-report')
-  useBackClose(!!deleteMessageId, () => setDeleteMessageId(null), 'thread-delete-message')
+  useBackClose(selected.size > 0, () => setSelected(new Set()), 'thread-select')
+  useBackClose(confirmDeleteMessages, () => setConfirmDeleteMessages(false), 'thread-delete-message')
   useBackClose(!!infoNotice, () => setInfoNotice(null), 'thread-info')
   // Fetched independently of whatever the caller passed in — a chat opened
   // via "Message Seller" (Polymart/Feed) won't have otherIsAdmin set on the
@@ -1348,20 +1345,41 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     setViewingProfileId(conversation.otherUserId)
   }
 
-  // --- Message long-press-to-delete ------------------------------------
-  // Only meaningful on your own messages — deleting someone else's message
-  // out from under them isn't something a regular chat participant should
-  // be able to do.
-  function handleMessagePressStart(m, mine, e) {
-    if (!mine) return
+  // --- Long press to select messages ------------------------------------
+  // Hold one message to start, then tap others to add or remove them.
+  function toggleSelected(id) {
+    setCopied(false)
+    setSelected(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function handleMessagePressStart(m, e) {
     messagePressTriggered.current = false
+    if (selecting || String(m.id).startsWith('tmp-')) return
     const touch = e?.touches?.[0]
     if (touch) messageTouchStart.current = { x: touch.clientX, y: touch.clientY }
+    clearTimeout(messagePressTimer.current)
     messagePressTimer.current = setTimeout(() => {
       messagePressTriggered.current = true
       if (navigator.vibrate) navigator.vibrate(10)
-      setDeleteMessageId(m.id)
+      toggleSelected(m.id)
     }, 480)
+  }
+
+  function handleMessageClick(m, e) {
+    // The tap that ends a long press must not undo the selection.
+    if (messagePressTriggered.current) {
+      messagePressTriggered.current = false
+      e.stopPropagation()
+      return
+    }
+    if (!selecting || String(m.id).startsWith('tmp-')) return
+    e.stopPropagation()
+    toggleSelected(m.id)
   }
 
   function handleMessageTouchMove(e) {
@@ -1381,17 +1399,34 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
     messagePressTimer.current = null
   }
 
-  async function performDeleteMessage() {
-    const messageId = deleteMessageId
-    setDeleteMessageId(null)
-    if (!messageId) return
-    const { error } = await supabase.from('chat_messages').delete().eq('id', messageId)
+  async function copySelected() {
+    const text = messages.filter(m => selected.has(m.id))
+      .map(m => m.content?.trim() || m.ref_listing_title || '').filter(Boolean).join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => { setCopied(false); setSelected(new Set()) }, 700)
+    } catch {
+      setInfoNotice({ title: 'Could not copy', body: 'Your browser blocked copying.' })
+    }
+  }
+
+  async function performDeleteMessages() {
+    const ids = [...selected]
+    setConfirmDeleteMessages(false)
+    if (!ids.length) return
+    const { error } = await supabase.rpc('delete_messages_for_me', { p_ids: ids })
     if (error) {
-      console.error('Error deleting message:', error.message)
-      setInfoNotice({ title: 'Could not delete message', body: 'Please try again.' })
+      console.error('Error deleting messages:', error.message)
+      setInfoNotice({ title: 'Could not delete', body: 'Please try again.' })
       return
     }
-    setMessages(prev => prev.filter(m => m.id !== messageId))
+    setSelected(new Set())
+    setMessages(prev => {
+      const next = prev.filter(m => !ids.includes(m.id))
+      cacheFor(session.user.id).threads.set(conversation.id, next)
+      return next
+    })
   }
   // Swipe right (finger moving left→right) to exit the chat, matching
   // the gesture already used to close listing details elsewhere in the
@@ -1569,7 +1604,23 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                 : `${groupedWithPrev ? tight : r}px ${r}px ${r}px ${groupedWithNext ? tight : 4}px`
 
               return (
-                <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', marginTop: i === 0 ? 0 : (groupedWithPrev ? 2 : 10) }}>
+                <div
+                  key={m.id}
+                  onMouseDown={(e) => handleMessagePressStart(m, e)}
+                  onMouseUp={handleMessagePressEnd}
+                  onMouseLeave={handleMessagePressEnd}
+                  onTouchStart={(e) => handleMessagePressStart(m, e)}
+                  onTouchMove={handleMessageTouchMove}
+                  onTouchEnd={handleMessagePressEnd}
+                  onClickCapture={(e) => handleMessageClick(m, e)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{
+                    display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', marginTop: i === 0 ? 0 : (groupedWithPrev ? 2 : 10),
+                    userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', borderRadius: '10px',
+                    background: selected.has(m.id) ? 'var(--app-accent-soft)' : 'transparent',
+                    cursor: selecting ? 'pointer' : 'auto',
+                  }}
+                >
                   {newDay && (
                     <div style={{ alignSelf: 'center', margin: i === 0 ? '0 0 12px' : '10px 0 14px', padding: '4px 12px', borderRadius: '999px', background: 'var(--card-bg)', border: '1px solid var(--app-border)', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>
                       {dayLabel(m.created_at)}
@@ -1610,12 +1661,6 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
                             />
                       )}
                       <div
-                        onMouseDown={(e) => handleMessagePressStart(m, mine, e)}
-                        onMouseUp={handleMessagePressEnd}
-                        onMouseLeave={handleMessagePressEnd}
-                        onTouchStart={(e) => handleMessagePressStart(m, mine, e)}
-                        onTouchMove={handleMessageTouchMove}
-                        onTouchEnd={handleMessagePressEnd}
                         style={{
                           maxWidth: '75%', padding: '9px 13px', borderRadius: radius,
                           background: mine ? 'var(--app-accent)' : 'var(--card-bg)',
@@ -1692,7 +1737,11 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
           position: 'fixed', bottom: `${keyboardOffset}px`, left: 0, right: 0, zIndex: 130,
         }}
       >
-        {blockedByMe ? (
+        {!isSelfChat && !conversation.otherUserId ? (
+          <div role="status" style={{ flex: 1, textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', padding: '10px 0' }}>
+            This account was deleted.
+          </div>
+        ) : blockedByMe ? (
           <div role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '13px', color: 'var(--text-muted)' }}>
             <span>You blocked {conversation.otherName}.</span>
             <button onClick={unblockUser} style={{ padding: '8px 16px', borderRadius: '999px', border: '1px solid var(--app-accent)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>Unblock</button>
@@ -1728,7 +1777,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
             onDelete={() => { setShowActionSheet(false); setConfirmDeleteChatOpen(true) }}
             onReport={() => { setShowActionSheet(false); setReportSheetOpen(true) }}
             onBlock={() => { setShowActionSheet(false); setConfirmBlockOpen(true) }}
-            showBlock={!isSelfChat && !blockedByMe}
+            showBlock={!isSelfChat && !!conversation.otherUserId && !blockedByMe}
           />
         )}
       </AnimatePresence>
@@ -1737,7 +1786,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         {confirmDeleteChatOpen && (
           <ConfirmSheet
             title="Delete this chat?"
-            body="This will remove the conversation permanently. This can't be undone."
+            body="This removes it from your chats only. The other person still has it."
             confirmLabel="Delete Chat"
             danger
             onConfirm={performDeleteChat}
@@ -1750,7 +1799,7 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
         {confirmDeleteRequestOpen && (
           <ConfirmSheet
             title="Delete this message request?"
-            body="This can't be undone."
+            body="This removes it from your chats only."
             confirmLabel="Delete Request"
             danger
             onConfirm={performDeleteRequest}
@@ -1782,17 +1831,30 @@ function ChatThread({ session, conversation, onBack, onConversationDeleted }) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {deleteMessageId && (
+        {confirmDeleteMessages && (
           <ConfirmSheet
-            title="Delete this message?"
-            body="This will remove it for everyone in this chat. This can't be undone."
-            confirmLabel="Delete Message"
+            title={selected.size === 1 ? 'Delete this message?' : `Delete ${selected.size} messages?`}
+            body="This only removes it from your side. The other person still has it."
+            confirmLabel="Delete for me"
             danger
-            onConfirm={performDeleteMessage}
-            onCancel={() => setDeleteMessageId(null)}
+            onConfirm={performDeleteMessages}
+            onCancel={() => setConfirmDeleteMessages(false)}
           />
         )}
       </AnimatePresence>
+
+      {selecting && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 160, display: 'flex', alignItems: 'center', gap: '18px',
+          padding: 'calc(16px + env(safe-area-inset-top, 0px)) max(16px, calc((100% - 880px) / 2)) 16px',
+          background: 'var(--card-bg)', borderBottom: '1px solid var(--app-border)',
+        }}>
+          <button type="button" aria-label="Cancel selection" onClick={() => setSelected(new Set())} style={{ background: 'none', border: 'none', padding: 4, fontSize: '18px', color: 'var(--text-strong)', cursor: 'pointer' }}>✕</button>
+          <span style={{ flex: 1, fontWeight: 800, fontSize: '15px', color: 'var(--text-strong)', textAlign: 'left' }}>{selected.size} selected</span>
+          <button type="button" onClick={copySelected} style={{ background: 'none', border: 'none', padding: 4, fontSize: '14px', fontWeight: 800, color: 'var(--app-accent)', cursor: 'pointer' }}>{copied ? 'Copied' : 'Copy'}</button>
+          <button type="button" onClick={() => setConfirmDeleteMessages(true)} style={{ background: 'none', border: 'none', padding: 4, fontSize: '14px', fontWeight: 800, color: '#EF4444', cursor: 'pointer' }}>Delete</button>
+        </div>
+      )}
 
       <AnimatePresence>
         {infoNotice && (

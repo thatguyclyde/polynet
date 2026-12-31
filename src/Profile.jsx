@@ -226,7 +226,7 @@ function DeleteAccountSheet({ onCancel, onConfirm }) {
         <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '0 auto 18px' }} />
         <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: 'var(--text-strong)', textAlign: 'center' }}>Delete your account?</h3>
         <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.5 }}>
-          This permanently deletes your account, profile, posts, listings and chats. You won't be able to log in again with it. This can't be undone.
+          This permanently deletes your account, profile, posts and listings. People you chatted with keep those messages. You won't be able to log in again with it. This can't be undone.
         </p>
 
         <label style={miniLabel}>Enter your password to confirm</label>
@@ -1050,7 +1050,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         <p style={{ marginTop: '8px' }}>PolyNet is built on Supabase for its database, authentication, and file storage, and hosted on Vercel. Reasonable technical safeguards (including access controls on the database) are in place to keep your data secure, but no online service can guarantee absolute security.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Your control over your data</p>
-        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, WhatsApp number, posts, and listings at any time from within the app. You can delete individual chats, and you can delete your account at any time from Settings, which permanently removes your account and associated data.</p>
+        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, WhatsApp number, posts, and listings at any time from within the app. You can delete messages and chats from your own view. The other person keeps their copy; a message is erased once both of you have deleted it. You can delete your account at any time from Settings, which removes your account, profile, posts, listings and photos. Messages you sent stay with the people you sent them to, shown as from a deleted account.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Changes to this policy</p>
         <p style={{ marginTop: '8px' }}>As PolyNet grows, this policy may be updated to reflect new features. If changes are significant, we'll do our best to make that clear within the app.</p>
