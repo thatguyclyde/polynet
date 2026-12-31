@@ -322,10 +322,14 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     const hadCache = !!entry
     let cancelled = false
     async function load() {
-      const meRes = await supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+      // On All campuses the names don't depend on the person's region, so
+      // both can be asked for at once.
+      const meReq = supabase.from('profiles').select('region').eq('id', session.user.id).maybeSingle()
+      const allNamesReq = campusScope === 'all' ? supabase.rpc('skill_names', { p_region: null }) : null
+      const [meRes, allNamesRes] = await Promise.all([meReq, allNamesReq])
       const region = meRes.data?.region || null
       const scopeRegion = campusScope === 'mine' ? region : null
-      const namesRes = await supabase.rpc('skill_names', { p_region: scopeRegion })
+      const namesRes = allNamesRes || await supabase.rpc('skill_names', { p_region: scopeRegion })
       const list = namesRes.data || []
       const groups = {}
       list.forEach(n => {
@@ -335,12 +339,6 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       const countsRes = namesRes.error
         ? { data: {} }
         : await supabase.rpc('skill_group_counts', { p_groups: groups, p_region: scopeRegion })
-      // Faces are a bonus: if this fails, cards show without them.
-      const faceGroups = { ...groups }
-      list.forEach(n => { if (!tileFor(n.key)) faceGroups[n.name] = [n.key] })
-      const facesRes = namesRes.error
-        ? { data: {} }
-        : await supabase.rpc('skill_group_faces', { p_groups: faceGroups, p_region: scopeRegion })
       if (cancelled) return
       const error = namesRes.error || countsRes.error
       // A failed background refresh shouldn't wipe or break what's already showing.
@@ -349,10 +347,21 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       if (error) { console.error('Error loading skills:', error.message); setLoadError(true) } else setLoadError(false)
       setNames(list)
       setTileCounts(countsRes.data || {})
-      setTileFaces(facesRes.data || {})
+      // Faces from another campus would be wrong while the new ones load.
+      if (scopeChanged) setTileFaces({})
       setLoading(false)
       loadedScope.current = campusScope
-      if (!error) cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, tileFaces: facesRes.data || {}, myRegion: region })
+      if (error) return
+
+      // Faces are a bonus: the cards are already on screen, and if this
+      // fails they simply stay without them.
+      const faceGroups = { ...groups }
+      list.forEach(n => { if (!tileFor(n.key)) faceGroups[n.name] = [n.key] })
+      const facesRes = await supabase.rpc('skill_group_faces', { p_groups: faceGroups, p_region: scopeRegion })
+      if (cancelled) return
+      const faces = facesRes.data || (scopeChanged ? {} : entry?.data?.tileFaces || {})
+      setTileFaces(faces)
+      cacheSet(keyData, { names: list, tileCounts: countsRes.data || {}, tileFaces: faces, myRegion: region })
     }
     load()
     return () => { cancelled = true }
@@ -392,6 +401,13 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     () => activeCat === 'All' ? browseSkills : browseSkills.filter(sk => categoryFor(sk.icon) === activeCat),
     [browseSkills, activeCat]
   )
+
+  // Skills nobody offers yet stay tucked away, unless there is nothing else.
+  const [showUnused, setShowUnused] = useState(false)
+  const offered = visibleSkills.filter(sk => sk.count > 0)
+  const unusedCount = visibleSkills.length - offered.length
+  const canHide = offered.length > 0 && unusedCount > 0
+  const gridSkills = canHide && !showUnused ? offered : visibleSkills
 
   // Every way of starting a search (tapping a card, typing) goes through
   // here, so the grid's scroll position is remembered either way.
@@ -500,6 +516,23 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
     if (latestSearch.current === searchId && !page.error) setFound({ id: searchId, ...page })
   })
 
+  // People whose name matches what was typed. Tied to the text and campus it
+  // was fetched for, so an older answer is never shown under newer text.
+  const nameId = trimmed.length >= 2 ? JSON.stringify([trimmed.toLowerCase(), scopeRegion]) : ''
+  const [nameHits, setNameHits] = useState({ id: '', people: [] })
+  useEffect(() => {
+    if (!nameId) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('search_people_by_name', { p_query: trimmed, p_region: scopeRegion })
+      if (error) console.error('Error searching names:', error.message)
+      if (!cancelled) setNameHits({ id: nameId, people: data || [] })
+    }, 250)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [nameId])
+  const people = nameHits.id === nameId ? nameHits.people : []
+  const namesPending = !!nameId && nameHits.id !== nameId
+
   async function loadMore() {
     if (loadingMore) return
     setLoadingMore(true)
@@ -522,8 +555,10 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
       || names.find(n => n.name.toLowerCase() === lower)
     const matched = found.people.find(p => p.userId === id)?.skills.find(s => s.score > 0)
     const skill = opened?.name || matched?.name
+    // Someone found by name alone is a normal message, not a service request.
+    const byName = !skill && people.some(p => p.id === id)
     onStartChat?.({
-      serviceTitle: skill ? `Service request: ${skill}` : 'Service request',
+      serviceTitle: skill ? `Service request: ${skill}` : byName ? null : 'Service request',
       listingId: null,
       listingTitle: null,
       sellerId: id,
@@ -564,10 +599,10 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
             value={query}
             onChange={e => updateQuery(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
-            aria-label="Search skills"
+            aria-label="Search skills or names"
             autoComplete="off"
             enterKeyHint="search"
-            placeholder="What are you looking for?"
+            placeholder="Search a skill or name"
             className="skill-search-input"
             style={{
               width: '100%', padding: query ? '11px 38px 11px 36px' : '11px 10px 11px 36px', textOverflow: 'ellipsis', borderRadius: '12px',
@@ -651,7 +686,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                 })}
               </div>
               <div style={{ padding: '0 20px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
-                {visibleSkills.map(sk => (
+                {gridSkills.map(sk => (
                   <motion.div
                     key={sk.name}
                     whileTap={{ scale: 0.96, y: 1 }}
@@ -683,6 +718,19 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                   </motion.div>
                 ))}
               </div>
+              {canHide && (
+                <button
+                  onClick={() => setShowUnused(v => !v)}
+                  aria-expanded={showUnused}
+                  style={{
+                    display: 'block', width: 'calc(100% - 40px)', margin: '0 20px 14px', padding: '11px',
+                    borderRadius: '14px', border: '1px solid var(--app-border)', background: 'transparent',
+                    color: 'var(--app-accent)', fontSize: '13px', fontWeight: 800, cursor: 'pointer',
+                  }}
+                >
+                  {showUnused ? 'Fewer skills' : `More skills (${unusedCount})`}
+                </button>
+              )}
               <p style={{ margin: '0 20px 8px', textAlign: 'center', fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 Got a skill of your own? Add it to your profile so people can find you.
               </p>
@@ -698,7 +746,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
               </p>
             )}
           </div>
-        ) : results.length === 0 ? (
+        ) : results.length === 0 && people.length === 0 && !namesPending ? (
           <motion.div
             key="empty"
             initial={{ opacity: 0, y: 18 }}
@@ -707,7 +755,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
             style={{ textAlign: 'center', padding: '70px 30px' }}
           >
             <Icon name="search" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No one has this skill listed yet. Try another word.</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No skill or name matches. Try another word.</p>
             <p
               onClick={() => setQuery('')}
               style={{ color: 'var(--app-accent)', fontSize: '12.5px', fontWeight: 700, margin: '10px 0 0', cursor: 'pointer' }}
@@ -861,6 +909,28 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
                 >
                   {loadingMore ? 'Loading…' : 'Show more'}
                 </div>
+              )}
+              {people.length > 0 && (
+                <>
+                  <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-muted)' }}>People</div>
+                  {people.map(p => (
+                    <button
+                      key={p.id}
+                      onClick={() => setViewingProfileId(p.id)}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '12px', width: '100%', padding: '10px 12px',
+                        borderRadius: '16px', border: '1px solid var(--app-border)', background: 'var(--card-bg)',
+                        textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                      }}
+                    >
+                      <Avatar url={p.avatar_url} name={getDisplayName(p)} size={40} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: '14px', fontWeight: 800, color: 'var(--text-strong)' }}>{getDisplayName(p)}</span>
+                        {p.region && <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{p.region}</span>}
+                      </span>
+                    </button>
+                  ))}
+                </>
               )}
             </div>
           </motion.div>

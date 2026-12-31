@@ -1,3 +1,4 @@
+import EditListingSheet from './EditListingSheet'
 import { useReconnect } from './useReconnect'
 import { createPortal } from 'react-dom'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
@@ -376,7 +377,7 @@ function InfoSheet({ title, body, onClose }) {
 // own active listings only (name/price, no seller card, no Message
 // button, since this is their own stuff). "Sold" marks sold: true, which
 // hides it from PolyMart everywhere without deleting the row.
-function MyListingsSheet({ session, onClose, onListingRemoved }) {
+function MyListingsSheet({ session, onClose, onListingRemoved, onOpen }) {
   const [listings, setListings] = useState([])
   const [loading, setLoading] = useState(true)
   const [confirmSoldId, setConfirmSoldId] = useState(null)
@@ -496,7 +497,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved }) {
                   const thumb = getListingImages(l)[0]
                   return (
                     <div key={l.id}>
-                      <div style={{
+                      <div onClick={() => onOpen(l.id)} role="button" aria-label={`Open ${l.title}`} style={{
                         background: 'var(--page-bg)', borderRadius: '16px', overflow: 'hidden',
                         border: '1px solid var(--app-border)',
                       }}>
@@ -591,6 +592,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const [openingChat, setOpeningChat] = useState(false)
   const isFounder = session.user.email === FOUNDER_EMAIL
   const [confirmDeleteListing, setConfirmDeleteListing] = useState(false)
+  const [editingListing, setEditingListing] = useState(false)
+  useBackClose(editingListing, () => setEditingListing(false), 'mart-edit-listing')
   const [deleteFailedNotice, setDeleteFailedNotice] = useState(false)
   useBackClose(confirmDeleteListing, () => setConfirmDeleteListing(false), 'mart-confirm-delete-listing')
   useBackClose(deleteFailedNotice, () => setDeleteFailedNotice(false), 'mart-delete-failed')
@@ -668,16 +671,51 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
   // Search has to look through everything, not only the pages on screen.
   const searching = search.trim().length > 0
+  // The database does the searching, so only matches are downloaded. If the
+  // search function isn't installed yet, fall back to sorting on the phone.
+  const searchKey = searching ? JSON.stringify([search.trim().toLowerCase(), scope, activeCat]) : ''
+  const [searchInfo, setSearchInfo] = useState({ key: '', server: true, more: false })
+  const searchKeyRef = useRef(searchKey)
+  searchKeyRef.current = searchKey
+
+  const searchPage = offset => supabase.rpc('search_listings', {
+    p_query: search.trim(), p_region: myRegion || null, p_mine: scope !== 'all',
+    p_category: activeCat, p_limit: MART_PAGE, p_offset: offset,
+  }).select(listingFields())
+
+  async function runSearch(key) {
+    const res = await searchPage(0)
+    if (searchKeyRef.current !== key) return
+    if (!res.error) {
+      setSearchPool(res.data)
+      setSearchInfo({ key, server: true, more: res.data.length === MART_PAGE })
+      return
+    }
+    console.error('Search error:', res.error.message)
+    const { data } = await listingsQuery()
+    if (searchKeyRef.current !== key) return
+    setSearchPool(data || [])
+    setSearchInfo({ key, server: false, more: false })
+  }
+
   useEffect(() => {
-    setSearchPool(null)
-    if (!searching || !regionLoaded) return
-    let cancelled = false
-    listingsQuery().then(({ data, error }) => {
-      if (error) console.error('Search error:', error.message)
-      if (!cancelled && data) setSearchPool(data)
-    })
-    return () => { cancelled = true }
-  }, [searching, scope, regionLoaded])
+    if (!searchKey || !regionLoaded) { setSearchPool(null); return }
+    // Wait for a pause in typing before asking.
+    const timer = setTimeout(() => runSearch(searchKey), 350)
+    return () => clearTimeout(timer)
+  }, [searchKey, regionLoaded])
+
+  async function loadMoreResults() {
+    if (loadingMore) return
+    const key = searchKey
+    setLoadingMore(true)
+    const { data, error } = await searchPage(searchPool.length)
+    setLoadingMore(false)
+    if (error || searchKeyRef.current !== key) return
+    setSearchPool(prev => [...prev, ...data])
+    setSearchInfo({ key, server: true, more: data.length === MART_PAGE })
+  }
+  const searchPending = searching && searchInfo.key !== searchKey
 
   // Keep the cache in step with local changes (a listing marked sold or
   // removed), so leaving and returning never shows older data than you just saw.
@@ -900,6 +938,25 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   }
 
   // Founder only: permanently deletes the open listing and its photos.
+  async function saveListing(changes) {
+    const { data, error } = await supabase.from('marketplace_listings')
+      .update(changes).eq('id', selectedListing.id).select(listingFields()).single()
+    if (error) { console.error('Error editing listing:', error.message); return false }
+    setSelectedListing(data)
+    const swap = list => list && list.map(x => x.id === data.id ? data : x)
+    setListings(swap)
+    setSearchPool(swap)
+    setEditingListing(false)
+    return true
+  }
+
+  // Tapping a card in My Listings opens it, where it can be edited or deleted.
+  async function openOwnListing(id) {
+    const { data, error } = await supabase.from('marketplace_listings').select(listingFields()).eq('id', id).single()
+    if (error) { notify('Could not open this listing. Please try again.'); return }
+    setSelectedListing(data)
+  }
+
   async function performDeleteListing() {
     const l = selectedListing
     setConfirmDeleteListing(false)
@@ -1047,8 +1104,9 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const activeCatObj = CATEGORIES.find(c => c.id === activeCat) || CATEGORIES[0]
 
   const searchTokens = wordsOf(search)
-  let filtered = (searching ? searchPool || listings : listings).filter(l => activeCat === 'all' || l.category === activeCat)
-  if (searchTokens.length > 0) {
+  const serverResults = searching && searchInfo.server
+  let filtered = (searching ? searchPool || [] : listings).filter(l => activeCat === 'all' || l.category === activeCat)
+  if (searchTokens.length > 0 && !serverResults) {
     // Best matches first; ties keep the original (newest-first) order.
     filtered = filtered
       .map((l, i) => ({ l, i, score: listingSearchScore(l, searchTokens) }))
@@ -1247,7 +1305,20 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             </a>
           )}
 
-          {isFounder && (
+          {l.seller_id === session.user.id && (
+            <button
+              onClick={() => setEditingListing(true)}
+              style={{
+                width: '100%', marginTop: '10px', padding: '13px', borderRadius: '14px',
+                border: '1.5px solid var(--app-accent)', background: 'transparent', color: 'var(--app-accent)',
+                fontWeight: 700, fontSize: '14px', cursor: 'pointer',
+              }}
+            >
+              Edit listing
+            </button>
+          )}
+
+          {(isFounder || l.seller_id === session.user.id) && (
             <button
               onClick={() => setConfirmDeleteListing(true)}
               style={{
@@ -1256,7 +1327,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                 fontWeight: 700, fontSize: '14px', cursor: 'pointer',
               }}
             >
-              Delete listing (admin)
+              {l.seller_id === session.user.id ? 'Delete listing' : 'Delete listing (admin)'}
             </button>
           )}
         </motion.div>
@@ -1330,6 +1401,15 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             session={session}
             onClose={() => setViewingProfileId(null)}
             onMessage={handleMessageFromProfile}
+          />
+        )}
+
+        {editingListing && (
+          <EditListingSheet
+            listing={l}
+            categories={CATEGORIES.filter(c => c.id !== 'all')}
+            onSave={saveListing}
+            onClose={() => setEditingListing(false)}
           />
         )}
 
@@ -1709,6 +1789,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
       <AnimatePresence>
         {showMyListings && (
           <MyListingsSheet
+            onOpen={id => { setShowMyListings(false); openOwnListing(id) }}
             session={session}
             onClose={() => setShowMyListings(false)}
             onListingRemoved={handleListingSold}
@@ -1852,7 +1933,10 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           <ListingsGridSkeleton />
         ) : (
           <>
-            {filtered.length === 0 && (
+            {searchPending && filtered.length === 0 && (
+              <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', padding: '40px 0' }}>Searching…</p>
+            )}
+            {!searchPending && filtered.length === 0 && (
               <div style={{ textAlign: 'center', padding: '80px 30px' }}>
                 <Icon name="shoppingBag" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
                 <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Nothing here yet. Got something to sell?</p>
@@ -1948,6 +2032,13 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                 )
               })}
             </div>
+            {searching && !searchPending && searchInfo.more && (
+              <div style={{ textAlign: 'center', padding: '0 20px 20px' }}>
+                <button onClick={loadMoreResults} disabled={loadingMore} style={{ padding: '10px 22px', borderRadius: 12, border: '1px solid var(--app-border-soft)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: 13 }}>
+                  {loadingMore ? 'Loading…' : 'Show more'}
+                </button>
+              </div>
+            )}
             {hasMore && !searching && (
               <div style={{ textAlign: 'center', padding: '0 20px 20px' }}>
                 <button onClick={loadMore} disabled={loadingMore} style={{ padding: '10px 22px', borderRadius: 12, border: '1px solid var(--app-border-soft)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: 13 }}>
