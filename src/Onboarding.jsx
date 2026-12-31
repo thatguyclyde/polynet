@@ -1,4 +1,5 @@
-import { fetchAllRows, skillMatches, uniqueSkills, MAX_SKILLS } from './skillNames'
+import CrashScreen from './CrashScreen'
+import { skillMatches, uniqueSkills, MAX_SKILLS } from './skillNames'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
@@ -478,8 +479,8 @@ function StepSkills({ session, onNext, onBack }) {
   // Skills other students have already added are suggested too.
   const [studentSkills, setStudentSkills] = useState([])
   useEffect(() => {
-    fetchAllRows(() => supabase.from('skills').select('skill_name').order('id'))
-      .then(({ data }) => { if (data) setStudentSkills(data.map(r => r.skill_name)) })
+    supabase.rpc('skill_names', { p_region: null })
+      .then(({ data }) => { if (data) setStudentSkills(data.map(r => r.name)) })
   }, [])
   const known = uniqueSkills([...SUGGESTED_SKILLS, ...studentSkills])
   const filtered = known.filter(sk => skillMatches(sk, search) && !mySkills.includes(sk))
@@ -665,4 +666,6 @@ function Onboarding({ session, onComplete }) {
   )
 }
 
-export default Onboarding
+export default function OnboardingWithCrashScreen(props) {
+  return <CrashScreen><Onboarding {...props} /></CrashScreen>
+}

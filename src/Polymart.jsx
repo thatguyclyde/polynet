@@ -1,3 +1,4 @@
+import CrashScreen from './CrashScreen'
 import EditListingSheet from './EditListingSheet'
 import { useReconnect } from './useReconnect'
 import { createPortal } from 'react-dom'
@@ -489,7 +490,7 @@ function MyListingsSheet({ session, onClose, onListingRemoved, onOpen }) {
             ) : listings.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '50px 20px' }}>
                 <Icon name="shoppingBag" size={32} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '10px' }} />
-                <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>Your stall is empty. List your first item.</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>Your stall is ready. Add your first item and let students find it.</p>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px' }}>
@@ -1939,7 +1940,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             {!searchPending && filtered.length === 0 && (
               <div style={{ textAlign: 'center', padding: '80px 30px' }}>
                 <Icon name="shoppingBag" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Nothing here yet. Got something to sell?</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>It’s quiet here for now. Got something to sell? Be the first to list it.</p>
               </div>
             )}
 
@@ -2099,4 +2100,6 @@ const composerLabel = {
   display: 'block', margin: '8px 0 4px', fontSize: '12.5px', fontWeight: 700, color: 'var(--text-strong)',
 }
 
-export default PolyMart
+export default function PolyMartWithCrashScreen(props) {
+  return <CrashScreen><PolyMart {...props} /></CrashScreen>
+}

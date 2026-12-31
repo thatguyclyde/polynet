@@ -1,3 +1,4 @@
+import CrashScreen from './CrashScreen'
 import { useReconnect } from './useReconnect'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -224,7 +225,7 @@ function Avatar({ url, name, size = 46 }) {
       background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
       {url ? (
-        <img src={url} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img loading="lazy" decoding="async" src={url} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       ) : (
         <span style={{ color: 'var(--app-accent)', fontWeight: 700, fontSize: size * 0.36 }}>{initials}</span>
       )}
@@ -245,7 +246,7 @@ function FaceStack({ faces, count }) {
       {shown.map((p, i) => (
         <div key={i} style={{ ...circle, background: '#EDE9FE', marginLeft: i ? '-6px' : 0, position: 'relative' }}>
           {p.avatar_url
-            ? <img src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ? <img loading="lazy" decoding="async" src={p.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             : (p.full_name || 'S').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()}
         </div>
       ))}
@@ -755,7 +756,7 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
             style={{ textAlign: 'center', padding: '70px 30px' }}
           >
             <Icon name="search" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>No skill or name matches. Try another word.</p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>We couldn’t find that one yet. Try another word.</p>
             <p
               onClick={() => setQuery('')}
               style={{ color: 'var(--app-accent)', fontSize: '12.5px', fontWeight: 700, margin: '10px 0 0', cursor: 'pointer' }}
@@ -1016,4 +1017,6 @@ function SkillSearch({ session, onStartChat, onSkillOpenChange }) {
   )
 }
 
-export default SkillSearch
+export default function SkillSearchWithCrashScreen(props) {
+  return <CrashScreen><SkillSearch {...props} /></CrashScreen>
+}

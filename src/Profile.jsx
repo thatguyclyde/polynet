@@ -1,6 +1,7 @@
+import CrashScreen from './CrashScreen'
 import { useReconnect } from './useReconnect'
-import { fetchAllRows, skillMatches, MAX_SKILLS } from './skillNames'
-import { useState, useEffect } from 'react'
+import { skillMatches, MAX_SKILLS } from './skillNames'
+import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from './supabase'
 import { compressImage } from './image'
@@ -226,7 +227,7 @@ function DeleteAccountSheet({ onCancel, onConfirm }) {
         <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '0 auto 18px' }} />
         <h3 style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 800, color: 'var(--text-strong)', textAlign: 'center' }}>Delete your account?</h3>
         <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.5 }}>
-          This permanently deletes your account, profile, posts and listings. People you chatted with keep those messages. You won't be able to log in again with it. This can't be undone.
+          This permanently deletes your account, profile, posts, listings and chats. You won't be able to log in again with it. This can't be undone.
         </p>
 
         <label style={miniLabel}>Enter your password to confirm</label>
@@ -610,7 +611,7 @@ function BlockedUsersPage({ session, onBack }) {
           </div>
         ) : blocked.length === 0 ? (
           <p style={{ fontSize: '13.5px', color: 'var(--text-muted)', textAlign: 'center', marginTop: '40px' }}>
-            You haven't blocked anyone.
+            Your blocked list is empty. People you block will show up here.
           </p>
         ) : (
           blocked.map(b => (
@@ -697,6 +698,9 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
 
   const [isAdmin, setIsAdmin] = useState(false)
   const [adminTitle, setAdminTitle] = useState('')
+  const [loadError, setLoadError] = useState(false)
+  // The last values known to be saved, so Cancel can put them back.
+  const savedRef = useRef(null)
 
   // Phone back button/gesture closes whichever of these is open instead of
   // leaving the app. Placed before the early returns below (loading /
@@ -711,6 +715,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
   useBackClose(changePasswordOpen, () => setChangePasswordOpen(false))
   useBackClose(viewingAvatar, () => setViewingAvatar(false))
   useBackClose(!!confirmModal, () => setConfirmModal(null))
+  useBackClose(editMode && confirmModal !== 'discard', requestCancel)
 
   useEffect(() => {
     fetchProfile()
@@ -720,7 +725,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
   useReconnect(() => { if (!editMode) fetchProfile() })
 
   async function fetchProfile() {
-    const [{ data }, { data: skillData }, { data: platformSkills }, { data: waData }] = await Promise.all([
+    const [{ data, error: profileError }, { data: skillData, error: skillError }, { data: platformSkills }, { data: waData }] = await Promise.all([
       supabase
         .from('profiles')
         .select('full_name, department, year_of_study, avatar_url, is_admin, admin_title')
@@ -730,7 +735,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         .from('skills')
         .select('id, skill_name')
         .eq('user_id', session.user.id),
-      fetchAllRows(() => supabase.from('skills').select('skill_name').order('id')),
+      supabase.rpc('skill_names', { p_region: null }),
       // Fetched on its own so a missing column can never break the rest of the profile.
       supabase
         .from('profiles')
@@ -738,6 +743,15 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         .eq('id', session.user.id)
         .maybeSingle(),
     ])
+
+    // A failed request must not look like an empty profile. If something was
+    // already loaded, keep showing it.
+    if (profileError || skillError) {
+      if (!savedRef.current) setLoadError(true)
+      setLoading(false)
+      return
+    }
+    setLoadError(false)
 
     if (data) {
       setFullName(data.full_name || '')
@@ -752,9 +766,17 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
     setWhatsapp(savedWa ? formatWhatsAppDisplay(savedWa) : '')
 
     setSkills(skillData || [])
+    savedRef.current = {
+      fullName: data?.full_name || '',
+      department: data?.department || '',
+      year: data?.year_of_study || null,
+      adminTitle: data?.admin_title || '',
+      whatsapp: savedWa ? formatWhatsAppDisplay(savedWa) : '',
+      skills: skillData || [],
+    }
 
     if (platformSkills) {
-      const unique = [...new Set(platformSkills.map(s => s.skill_name))].sort()
+      const unique = [...new Set(platformSkills.map(s => s.name))].sort()
       setAllPlatformSkills(unique)
     }
 
@@ -784,7 +806,8 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
     setUploading(false)
   }
 
-  async function addSkill(name) {
+  // Skill changes are only a draft until Save is tapped.
+  function addSkill(name) {
     const trimmed = name.trim()
     if (!trimmed) return
     if (skills.find(s => s.skill_name.toLowerCase() === trimmed.toLowerCase())) {
@@ -792,20 +815,41 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
       return
     }
     if (skills.length >= MAX_SKILLS) return
-    const { data, error } = await supabase
-      .from('skills')
-      .insert({ user_id: session.user.id, skill_name: trimmed })
-      .select()
-      .single()
-
-    if (!error && data) setSkills(prev => [...prev, data])
+    // If it was removed during this edit, bring the saved one back.
+    const saved = savedRef.current?.skills.find(s => s.skill_name.toLowerCase() === trimmed.toLowerCase())
+    setSkills(prev => [...prev, saved || { id: `new-${Date.now()}`, skill_name: trimmed, isNew: true }])
     setSkillSearch('')
     setShowSkillList(false)
   }
 
-  async function removeSkill(id) {
-    await supabase.from('skills').delete().eq('id', id)
-    setSkills(skills.filter(s => s.id !== id))
+  function removeSkill(id) {
+    setSkills(prev => prev.filter(s => s.id !== id))
+  }
+
+  // Writes the draft to the database. Returns false if anything failed.
+  async function saveSkills() {
+    const before = savedRef.current?.skills || []
+    const removed = before.filter(b => !skills.some(s => s.id === b.id))
+    const added = skills.filter(s => s.isNew)
+    let kept = before
+
+    if (removed.length) {
+      const { error } = await supabase.from('skills').delete().in('id', removed.map(s => s.id))
+      if (error) return false
+      kept = before.filter(b => !removed.includes(b))
+      savedRef.current.skills = kept
+    }
+    if (added.length) {
+      const { data, error } = await supabase
+        .from('skills')
+        .insert(added.map(s => ({ user_id: session.user.id, skill_name: s.skill_name })))
+        .select('id, skill_name')
+      if (error) return false
+      kept = [...kept, ...data]
+    }
+    savedRef.current.skills = kept
+    setSkills(kept)
+    return true
   }
 
   async function performSave() {
@@ -867,16 +911,31 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
       // WhatsApp is saved separately (empty = removed) so a missing column
       // can never block the rest of the profile from saving.
       const normalizedWa = normalizeWhatsAppNumber(whatsapp)
-      const { error: waErr } = await supabase
-        .from('profiles')
-        .update({ whatsapp_number: normalizedWa })
-        .eq('id', session.user.id)
+      // Only when changed, so a number that failed to load is never wiped.
+      const { error: waErr } = whatsapp === savedRef.current?.whatsapp
+        ? { error: null }
+        : await supabase
+          .from('profiles')
+          .update({ whatsapp_number: normalizedWa })
+          .eq('id', session.user.id)
+      const skillsOk = await saveSkills()
 
       setAvatarUrl(newAvatarUrl)
       setAvatarFile(null)
       setAvatarPreview(null)
       setAvatarRemoved(false)
       setWhatsapp(normalizedWa ? formatWhatsAppDisplay(normalizedWa) : '')
+      savedRef.current = {
+        ...savedRef.current,
+        fullName: fullName.trim(), department, year, adminTitle: adminTitle.trim(),
+        whatsapp: waErr ? savedRef.current?.whatsapp : (normalizedWa ? formatWhatsAppDisplay(normalizedWa) : ''),
+      }
+
+      if (!skillsOk) {
+        setMessage("Your skills couldn't be saved. Check your connection and tap Save again.")
+        setSaving(false)
+        return
+      }
       if (waErr) {
         console.error('Could not save WhatsApp number:', waErr.message)
         setMessage("✓ Profile updated, but your WhatsApp number couldn't be saved yet.")
@@ -895,7 +954,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
     if (whatsapp.trim() && !normalizeWhatsAppNumber(whatsapp)) {
       return setMessage("That WhatsApp number doesn't look right. Example: 071 188 1821")
     }
-    setConfirmModal('save')
+    performSave()
   }
 
   // Really deletes the account. The password is checked by the server-side
@@ -929,7 +988,33 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
     return null
   }
 
+  function hasChanges() {
+    const s = savedRef.current
+    if (!s) return false
+    return fullName !== s.fullName || department !== s.department || year !== s.year ||
+      adminTitle !== s.adminTitle || whatsapp !== s.whatsapp || !!avatarFile || avatarRemoved ||
+      skills.length !== s.skills.length || skills.some(k => k.isNew)
+  }
+
+  function requestCancel() {
+    if (saving) return
+    if (hasChanges()) setConfirmModal('discard')
+    else cancelEdit()
+  }
+
   function cancelEdit() {
+    const s = savedRef.current
+    if (s) {
+      setFullName(s.fullName)
+      setDepartment(s.department)
+      setYear(s.year)
+      setAdminTitle(s.adminTitle)
+      setWhatsapp(s.whatsapp)
+      setSkills(s.skills)
+    }
+    setDeptSearch('')
+    setSkillSearch('')
+    setConfirmModal(null)
     setEditMode(false)
     setAvatarFile(null)
     setAvatarPreview(null)
@@ -998,7 +1083,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>What you can do here</p>
         <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
-          <li style={{ marginBottom: '6px' }}><strong>Student Profiles</strong> — your campus identity: your skills, department, year of study, bio, and contact links</li>
+          <li style={{ marginBottom: '6px' }}><strong>Student Profiles</strong> — your campus identity: your skills, department, and year of study</li>
           <li style={{ marginBottom: '6px' }}><strong>Skills Search</strong> — find any classmate by what they can do, browse by category, and sort by year of study or most recommended</li>
           <li style={{ marginBottom: '6px' }}><strong>Chats</strong> — message any student privately. New chats start as requests, and the other person chooses whether to accept</li>
           <li style={{ marginBottom: '6px' }}><strong>Recommendations</strong> — once you've chatted with someone, you can recommend them, so other students know who is good to deal with</li>
@@ -1024,7 +1109,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Information we collect</p>
         <ul style={{ margin: '8px 0 0', paddingLeft: '18px' }}>
           <li style={{ marginBottom: '6px' }}><strong>Account info</strong> — your name, department, year of study, and the email you sign up with</li>
-          <li style={{ marginBottom: '6px' }}><strong>Profile content</strong> — your avatar, bio, skills, and anything else you choose to add to your profile</li>
+          <li style={{ marginBottom: '6px' }}><strong>Profile content</strong> — your avatar, skills, and anything else you choose to add to your profile</li>
           <li style={{ marginBottom: '6px' }}><strong>WhatsApp number (optional)</strong> — only if you choose to add one, so buyers can contact you about your PolyMart listings</li>
           <li style={{ marginBottom: '6px' }}><strong>Activity you create</strong> — feed posts, comments, likes, PolyMart listings, and messages you send</li>
           <li><strong>Basic usage data</strong> — things like when you signed up and when you were last active, used to keep the app working properly</li>
@@ -1041,7 +1126,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         <p style={{ marginTop: '8px' }}>Chats messages are stored so your conversations stay available when you come back to the app, and so the person you're messaging can read them. Only the people in a conversation can see its messages.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Who can see what</p>
-        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. If you add a WhatsApp number, it is shown to other students on your PolyMart listings, and you can remove it at any time from Edit Profile. Direct messages are private to the conversation they're sent in.</p>
+        <p style={{ marginTop: '8px' }}>Your profile, skills, feed posts, and PolyMart listings are visible to other signed-in students on PolyNet, since the whole point of the app is to make your skills discoverable. Your photo (or initials) may appear on a skill’s card in Skills. We count how many students view your profile and, if more than 5 do in a week, tell you the number. Nobody is shown who viewed. If you add a WhatsApp number, it is shown to other students on your PolyMart listings, and you can remove it at any time from Edit Profile. Direct messages are private to the conversation they're sent in.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Reporting &amp; moderation</p>
         <p style={{ marginTop: '8px' }}>If you report a post, listing, or user, the report (including the content reported and your account) is shared with PolyNet's moderators so it can be reviewed. You can also block another user, which stops them from messaging you.</p>
@@ -1050,7 +1135,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         <p style={{ marginTop: '8px' }}>PolyNet is built on Supabase for its database, authentication, and file storage, and hosted on Vercel. Reasonable technical safeguards (including access controls on the database) are in place to keep your data secure, but no online service can guarantee absolute security.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Your control over your data</p>
-        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, WhatsApp number, posts, and listings at any time from within the app. You can delete messages and chats from your own view. The other person keeps their copy; a message is erased once both of you have deleted it. You can delete your account at any time from Settings, which removes your account, profile, posts, listings and photos. Messages you sent stay with the people you sent them to, shown as from a deleted account.</p>
+        <p style={{ marginTop: '8px' }}>You can edit or remove your profile info, skills, WhatsApp number, posts, and listings at any time from within the app. You can delete individual chats, and you can delete your account at any time from Settings, which permanently removes your account and associated data.</p>
 
         <p style={{ marginTop: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>Changes to this policy</p>
         <p style={{ marginTop: '8px' }}>As PolyNet grows, this policy may be updated to reflect new features. If changes are significant, we'll do our best to make that clear within the app.</p>
@@ -1093,7 +1178,7 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
                 style={{ display: 'flex', alignItems: 'center', gap: '14px' }}
               >
                 <span
-                  onClick={cancelEdit}
+                  onClick={requestCancel}
                   style={{ color: 'var(--text-muted)', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
                 >
                   Cancel
@@ -1183,6 +1268,17 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
 
       <div style={{ padding: '16px' }}>
 
+        {loadError ? (
+          <div role="alert" style={{ ...cardStyle, marginTop: 0, textAlign: 'center' }}>
+            <p style={{ margin: '0 0 10px', fontSize: '13.5px', color: 'var(--text-strong)' }}>Couldn't load your profile. Check your connection.</p>
+            <button
+              onClick={() => { setLoading(true); fetchProfile() }}
+              style={{ padding: '9px 18px', borderRadius: '999px', border: 'none', background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
         <div style={{
           borderRadius: '22px', overflow: 'hidden', border: '1px solid var(--app-border)',
           boxShadow: '0 10px 32px rgba(124,58,237,0.28)',
@@ -1250,6 +1346,26 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
                   </div>
                 )}
 
+                {!isAdmin && year && (
+                  <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    Year {year}
+                  </div>
+                )}
+
+                {skills.length > 0 ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px', marginTop: '10px' }}>
+                    {skills.map(skill => (
+                      <span key={skill.id} style={{ background: 'var(--app-accent-soft)', color: 'var(--app-accent)', borderRadius: '999px', padding: '5px 10px', fontSize: '12px', fontWeight: 700 }}>
+                        {skill.skill_name}
+                      </span>
+                    ))}
+                  </div>
+                ) : !isAdmin && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
+                    No skills yet. Add some so students can find you.
+                  </div>
+                )}
+
                 {whatsapp && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', marginTop: '6px', fontSize: '12.5px', color: 'var(--text-muted)' }}>
                     <Icon name="whatsapp" size={13} color={WHATSAPP_GREEN} />
@@ -1280,6 +1396,8 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
             )}
           </div>
         </div>
+
+        )}
 
         {editMode && (
           <>
@@ -1423,23 +1541,13 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
               <SettingsRow icon="info" label="About PolyNet" onClick={() => setInfoPage('about')} />
               <SettingsRow icon="shield" label="Privacy Policy" onClick={() => setInfoPage('privacy')} />
               <SettingsRow icon="ban" label="Blocked Users" onClick={() => setShowBlockedUsers(true)} />
-              <SettingsRow icon="phone" label="Contact PolyNet" onClick={() => setContactSheetOpen(true)} isLast={!isFounder} />
+              <SettingsRow icon="phone" label="Contact PolyNet" onClick={() => setContactSheetOpen(true)} />
               {isFounder && (
-                <SettingsRow icon="flag" label="Reports" onClick={() => setShowReports(true)} isLast />
+                <SettingsRow icon="flag" label="Reports" onClick={() => setShowReports(true)} />
               )}
+              <SettingsRow icon="lock" label="My Account" onClick={() => setAccountSheetOpen(true)} isLast />
             </div>
 
-            <button
-              onClick={() => setAccountSheetOpen(true)}
-              style={{
-                width: '100%', padding: '13px', borderRadius: '14px',
-                border: '1px solid var(--danger)', background: 'transparent',
-                color: 'var(--danger)', fontWeight: 700, fontSize: '13.5px',
-                cursor: 'pointer', marginTop: '14px',
-              }}
-            >
-              My Account
-            </button>
           </>
         )}
       </div>
@@ -1516,12 +1624,13 @@ function Profile({ session, onBack, onOpenReportTarget, startOnReports = false, 
         )}
       </AnimatePresence>
 
-      {confirmModal === 'save' && (
+      {confirmModal === 'discard' && (
         <ConfirmModal
-          title="Save changes?"
-          body="This will update your profile information for everyone on PolyNet to see."
-          confirmLabel="Yes, Save"
-          onConfirm={performSave}
+          title="Discard changes?"
+          body="Your edits haven't been saved."
+          confirmLabel="Discard"
+          danger
+          onConfirm={cancelEdit}
           onCancel={() => setConfirmModal(null)}
         />
       )}
@@ -1560,7 +1669,7 @@ function SettingsRow({ icon, label, onClick, trailing, isLast }) {
       <div style={{ width: '30px', height: '30px', borderRadius: '9px', background: 'var(--app-accent-soft)', color: 'var(--app-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} size={14} />
       </div>
-      <div style={{ flex: 1, fontSize: '13.5px', fontWeight: 600, color: 'var(--text-strong)' }}>{label}</div>
+      <div style={{ flex: 1, fontSize: '13.5px', fontWeight: 600, textAlign: 'left', color: 'var(--text-strong)' }}>{label}</div>
       {trailing || <Icon name="chevronRight" size={15} color="var(--text-muted)" />}
     </div>
   )
@@ -1642,4 +1751,6 @@ const dropdownItem = {
   cursor: 'pointer', borderBottom: '1px solid var(--app-border)',
 }
 
-export default Profile
+export default function ProfileWithCrashScreen(props) {
+  return <CrashScreen><Profile {...props} /></CrashScreen>
+}
