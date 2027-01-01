@@ -20,7 +20,6 @@ import { normalizeWhatsAppNumber, whatsappLink } from './whatsapp'
 const FILTER_ACTIVE_BG = 'linear-gradient(135deg, #7C3AED, #A855F7)'
 const FILTER_ACTIVE_TEXT = '#FFFFFF'
 const FILTER_PURPLE_EDGE = '#7C3AED'
-const WHATSAPP_GREEN = '#25D366'
 const MAX_LISTING_IMAGES = 3
 const PRESS_MOVE_CANCEL_PX = 10 // finger movement beyond this cancels the pending long-press
 
@@ -558,6 +557,67 @@ function MyListingsSheet({ session, onClose, onListingRemoved, onOpen }) {
   )
 }
 
+// Swipeable photos for the listing page and the fullscreen viewer. Uses the
+// phone's own scroll snapping, so it follows the finger, and a swipe never
+// counts as a tap. Touches stop here so they can't also change tabs.
+function PhotoSwiper({ images, index, onIndexChange, alt, scrollerRef, imageStyle, onImageClick }) {
+  // Keeps this swiper on the same photo as the other one.
+  useLayoutEffect(() => {
+    const el = scrollerRef.current
+    if (!el || !el.clientWidth) return
+    if (Math.round(el.scrollLeft / el.clientWidth) !== index) el.scrollLeft = index * el.clientWidth
+  }, [index])
+
+  const stop = (e) => e.stopPropagation()
+
+  return (
+    <div
+      ref={scrollerRef}
+      onScroll={(e) => {
+        const { scrollLeft, clientWidth } = e.currentTarget
+        if (!clientWidth) return
+        const next = Math.round(scrollLeft / clientWidth)
+        if (next !== index && next >= 0 && next < images.length) onIndexChange(next)
+      }}
+      onPointerDown={stop}
+      onTouchStart={stop}
+      onTouchMove={stop}
+      onTouchEnd={stop}
+      style={{
+        display: 'flex', width: '100%', height: '100%', overflowX: 'auto', overflowY: 'hidden',
+        scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none',
+        touchAction: 'pan-x pan-y',
+      }}
+    >
+      {images.map((src, i) => (
+        <div
+          key={src}
+          style={{
+            flex: '0 0 100%', height: '100%', scrollSnapAlign: 'start', scrollSnapStop: 'always',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+        >
+          <img
+            src={src}
+            alt={images.length > 1 ? `${alt}, photo ${i + 1} of ${images.length}` : alt}
+            decoding="async"
+            draggable={false}
+            loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
+            onClick={onImageClick}
+            style={imageStyle}
+            onError={(e) => { e.target.style.display = 'none' }}
+          />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function slideTo(ref, i) {
+  const el = ref.current
+  if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
+}
+
 function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId, onOpenListingHandled }) {
   const { isDark } = useTheme()
   // Last-seen listings survive switching tabs (see screenCache.js): coming
@@ -621,6 +681,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   // Detail-view image carousel + fullscreen viewer
   const [imageIndex, setImageIndex] = useState(0)
   const [viewingImage, setViewingImage] = useState(false)
+  const heroSwiper = useRef(null)
+  const viewerSwiper = useRef(null)
   const [viewingProfileId, setViewingProfileId] = useState(null)
 
   // Long-press-to-report, now movement-aware: a finger that's actively
@@ -1176,11 +1238,10 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           style={{ width: '100%', aspectRatio: '4 / 3', maxHeight: '60vh', position: 'relative', overflow: 'hidden', background: 'var(--app-accent-soft)', cursor: images.length > 0 ? 'pointer' : 'default' }}
         >
           {images.length > 0 ? (
-            <img loading="lazy" decoding="async"
-              src={images[imageIndex]}
-              alt={l.title}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-              onError={(e) => { e.target.style.display = 'none' }}
+            <PhotoSwiper
+              images={images} index={imageIndex} onIndexChange={setImageIndex} alt={l.title}
+              scrollerRef={heroSwiper}
+              imageStyle={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
             />
           ) : (
             <div style={{ width: '100%', height: '100%', background: 'var(--app-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1190,7 +1251,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
           {hasMultiple && imageIndex > 0 && (
             <div
-              onClick={(e) => { e.stopPropagation(); setImageIndex(i => i - 1) }}
+              onClick={(e) => { e.stopPropagation(); slideTo(heroSwiper, imageIndex - 1) }}
               style={{
                 position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)',
                 width: '34px', height: '34px', borderRadius: '50%', background: 'rgba(0,0,0,0.45)',
@@ -1202,7 +1263,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           )}
           {hasMultiple && imageIndex < images.length - 1 && (
             <div
-              onClick={(e) => { e.stopPropagation(); setImageIndex(i => i + 1) }}
+              onClick={(e) => { e.stopPropagation(); slideTo(heroSwiper, imageIndex + 1) }}
               style={{
                 position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
                 width: '34px', height: '34px', borderRadius: '50%', background: 'rgba(0,0,0,0.45)',
@@ -1278,7 +1339,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             disabled={openingChat}
             style={{
               width: '100%', padding: '15px', borderRadius: '14px', border: 'none',
-              background: 'var(--app-accent)', color: '#fff', fontWeight: 700, fontSize: '15px',
+              background: '#7c3aed', color: '#fff', fontWeight: 700, fontSize: '15px',
               cursor: openingChat ? 'default' : 'pointer', boxShadow: 'var(--shadow-accent)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
               opacity: openingChat ? 0.75 : 1,
@@ -1296,12 +1357,12 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
               rel="noopener noreferrer"
               style={{
                 width: '100%', marginTop: '10px', padding: '14px', borderRadius: '14px', boxSizing: 'border-box',
-                border: `1.5px solid ${WHATSAPP_GREEN}`, background: 'rgba(37,211,102,0.08)', color: WHATSAPP_GREEN,
+                border: 'none', background: '#0b7a3b', color: '#fff',
                 fontWeight: 700, fontSize: '15px', textDecoration: 'none',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
               }}
             >
-              <Icon name="whatsapp" size={17} color={WHATSAPP_GREEN} />
+              <Icon name="whatsapp" size={17} color="#fff" />
               Chat on WhatsApp
             </a>
           )}
@@ -1347,16 +1408,16 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}
             >
-              <img loading="lazy" decoding="async"
-                src={images[imageIndex]}
-                alt={l.title}
-                onClick={(e) => e.stopPropagation()}
-                style={{ width: '100%', maxHeight: '100vh', objectFit: 'contain' }}
+              <PhotoSwiper
+                images={images} index={imageIndex} onIndexChange={setImageIndex} alt={l.title}
+                scrollerRef={viewerSwiper}
+                imageStyle={{ width: '100%', maxHeight: '100%', objectFit: 'contain' }}
+                onImageClick={(e) => e.stopPropagation()}
               />
 
               {hasMultiple && imageIndex > 0 && (
                 <div
-                  onClick={(e) => { e.stopPropagation(); setImageIndex(i => i - 1) }}
+                  onClick={(e) => { e.stopPropagation(); slideTo(viewerSwiper, imageIndex - 1) }}
                   style={{
                     position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)',
                     width: '40px', height: '40px', borderRadius: '50%',
@@ -1369,7 +1430,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
               )}
               {hasMultiple && imageIndex < images.length - 1 && (
                 <div
-                  onClick={(e) => { e.stopPropagation(); setImageIndex(i => i + 1) }}
+                  onClick={(e) => { e.stopPropagation(); slideTo(viewerSwiper, imageIndex + 1) }}
                   style={{
                     position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
                     width: '40px', height: '40px', borderRadius: '50%',
@@ -1940,7 +2001,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
             {!searchPending && filtered.length === 0 && (
               <div style={{ textAlign: 'center', padding: '80px 30px' }}>
                 <Icon name="shoppingBag" size={40} color="var(--text-muted)" style={{ opacity: 0.35, marginBottom: '12px' }} />
-                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>It’s quiet here for now. Got something to sell? Be the first to list it.</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>{searching ? `No results for “${search.trim()}”. Try a different word.` : 'It’s quiet here for now. Got something to sell? Be the first to list it.'}</p>
               </div>
             )}
 
@@ -2016,7 +2077,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                     <div style={{ padding: '7px 10px 8px' }}>
                       <div style={{
                         fontSize: '12.5px', fontWeight: 600, color: 'var(--text-strong)', lineHeight: 1.25,
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', minHeight: '2.5em',
                       }}>
                         {l.title}
                       </div>

@@ -889,7 +889,7 @@ function App() {
               opacity: { duration: 0.26, ease: [0.32, 0.72, 0, 1] },
             }}
             style={{
-              position: 'absolute', top: 0, left: 0, right: 0, bottom: chatThreadOpen ? 0 : '58px',
+              position: 'absolute', top: 0, left: 0, right: 0, bottom: chatThreadOpen || (page === 'polymart' && listingDetailOpen) ? 0 : '58px',
               overflow: 'hidden', touchAction: 'pan-y',
             }}
           >
