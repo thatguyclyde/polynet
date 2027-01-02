@@ -7,7 +7,7 @@
 //    function, even when PolyNet is closed, and opens the app when tapped.
 
 const CACHE = 'polynet-shell-v1'
-const EXTRAS = ['/manifest.json', '/icons/icon-192.png', '/icons/maskable-icon-512-v2.png', '/icons/badge-96.png', '/icons/favicon.svg']
+const EXTRAS = ['/manifest.json', '/icons/icon-192.png', '/icons/maskable-icon-512-v3.png', '/icons/badge-96.png', '/icons/favicon.svg']
 
 // Saves every file of the current version. The page itself is saved last, so a
 // half-finished download never leaves a copy that can't start.
