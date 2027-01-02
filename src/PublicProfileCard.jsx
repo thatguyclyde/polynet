@@ -109,11 +109,9 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
 
   // Their unsold listings. Loaded apart so a failure can't affect the card.
   const [listings, setListings] = useState([])
-  const [showListings, setShowListings] = useState(false)
   useEffect(() => {
     let live = true
     setListings([])
-    setShowListings(false)
     if (userId) {
       supabase.from('marketplace_listings').select('id, title, price').eq('seller_id', userId).eq('sold', false)
         .order('created_at', { ascending: false })
@@ -284,29 +282,18 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                     <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-strong)' }}>{recCount}</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{recCount === 1 ? 'Recommendation' : 'Recommendations'}</div>
                   </div>
-                  <button type="button" onClick={() => listings.length && setShowListings(v => !v)} aria-expanded={showListings}
+                  <button type="button" onClick={() => {
+                    if (!listings.length) return
+                    const detail = { id: userId, name: displayName }
+                    onClose()
+                    // After the card has closed, so its back-button entry is gone first.
+                    setTimeout(() => window.dispatchEvent(new CustomEvent('polynet:seller-listings', { detail })), 120)
+                  }}
                     style={{ padding: '9px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', borderLeft: '1px solid var(--app-border)', fontFamily: 'inherit', lineHeight: 'inherit', cursor: listings.length ? 'pointer' : 'default' }}>
                     <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-strong)' }}>{listings.length}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{listings.length === 1 ? 'Listing' : 'Listings'}{listings.length ? (showListings ? ' ▴' : ' ▾') : ''}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{listings.length === 1 ? 'Listing' : 'Listings'}{listings.length ? ' ›' : ''}</div>
                   </button>
                 </div>
-                {showListings && listings.map(item => (
-                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', textAlign: 'left', padding: '8px 4px', fontSize: '12.5px', color: 'var(--text-body)', borderBottom: '1px solid var(--app-border)' }}>
-                    <span>{item.title}</span><b>${item.price}</b>
-                  </div>
-                ))}
-
-                {socialLinks.length > 0 && (
-                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px' }}>
-                    {socialLinks.map((link, idx) => (
-                      <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer"
-                        style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(124,58,237,0.12)', color: BRAND_PURPLE, display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
-                        <Icon name={iconForPlatform(link.platform)} size={15} />
-                      </a>
-                    ))}
-                  </div>
-                )}
-
                 <div style={{ display: 'flex', gap: '9px', marginTop: '14px' }}>
                   {!hideMessageButton && (
                     <button

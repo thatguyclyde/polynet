@@ -221,3 +221,7 @@ code {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Buttons and text boxes don’t take the app font unless told to. */
+button, input, textarea, select { font-family: inherit; }

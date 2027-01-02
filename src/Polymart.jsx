@@ -650,7 +650,7 @@ function slideTo(ref, i) {
   if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' })
 }
 
-function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId, onOpenListingHandled }) {
+function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId, onOpenListingHandled, sellerFilter, onClearSeller }) {
   const { isDark } = useTheme()
   // Last-seen listings survive switching tabs (see screenCache.js): coming
   // back shows them instantly and only refreshes if they're over 30s old.
@@ -716,6 +716,29 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
   const heroSwiper = useRef(null)
   const viewerSwiper = useRef(null)
   const [viewingProfileId, setViewingProfileId] = useState(null)
+  // Arriving from a profile card: only that seller's unsold items, every campus.
+  const [sellerListings, setSellerListings] = useState(null)
+  const arrivedView = useRef('')
+  useEffect(() => {
+    let live = true
+    setSellerListings(null)
+    if (!sellerFilter) return
+    setSelectedListing(null)
+    setViewingProfileId(null)
+    arrivedView.current = `${search}|${activeCat}|${scope}`
+    let query = supabase.from('marketplace_listings').select(listingFields())
+      .eq('seller_id', sellerFilter.id).eq('sold', false).order('created_at', { ascending: false })
+    if (hiddenColumnOk) query = query.eq('hidden', false)
+    query.then(({ data, error }) => {
+      if (error) console.error('Error loading seller listings:', error.message)
+      if (live) setSellerListings(data || [])
+    })
+    return () => { live = false }
+  }, [sellerFilter])
+  // Searching or changing a filter goes back to browsing everything.
+  useEffect(() => {
+    if (sellerFilter && arrivedView.current !== `${search}|${activeCat}|${scope}`) onClearSeller()
+  }, [search, activeCat, scope])
 
   // Long-press-to-report, now movement-aware: a finger that's actively
   // scrolling (moved beyond PRESS_MOVE_CANCEL_PX before the hold timer
@@ -1209,6 +1232,8 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
       .sort((a, b) => b.score - a.score || a.i - b.i)
       .map(x => x.l)
   }
+
+  if (sellerFilter) filtered = sellerListings || []
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1891,7 +1916,13 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
           </div>
         </div>
 
-        {loading ? (
+        {sellerFilter && (
+          <button type="button" onClick={onClearSeller} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: 'calc(100% - 40px)', margin: '0 20px 10px', padding: '9px 14px', borderRadius: '12px', border: 'none', background: 'var(--app-accent-soft)', color: 'var(--app-accent)', fontFamily: 'inherit', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}>
+            <span>Listings by {sellerFilter.name}</span><span style={{ whiteSpace: 'nowrap' }}>Show all ✕</span>
+          </button>
+        )}
+
+        {(sellerFilter ? sellerListings === null : loading) ? (
           <ListingsGridSkeleton />
         ) : (
           <>
@@ -2001,7 +2032,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
                 </button>
               </div>
             )}
-            {hasMore && !searching && (
+            {hasMore && !searching && !sellerFilter && (
               <div style={{ textAlign: 'center', padding: '0 20px 20px' }}>
                 <button onClick={loadMore} disabled={loadingMore} style={{ padding: '10px 22px', borderRadius: 12, border: '1px solid var(--app-border-soft)', background: 'transparent', color: 'var(--app-accent)', fontWeight: 700, fontSize: 13 }}>
                   {loadingMore ? 'Loading…' : 'Load more'}

@@ -215,6 +215,20 @@ function App() {
   // Feed and Polymart pick it up, open it, then clear it.
   const [pendingPostId, setPendingPostId] = useState(null)
   const [pendingListingId, setPendingListingId] = useState(null)
+  // Tapping the listings count on a profile card opens PolyMart on that seller.
+  const [sellerFilter, setSellerFilter] = useState(null)
+  useEffect(() => {
+    const show = (e) => {
+      setSellerFilter(e.detail)
+      setChatThreadOpen(false)
+      setSkillOpen(false)
+      setListingDetailOpen(false)
+      setPage('polymart')
+    }
+    window.addEventListener('polynet:seller-listings', show)
+    return () => window.removeEventListener('polynet:seller-listings', show)
+  }, [])
+  useEffect(() => { if (page !== 'polymart') setSellerFilter(null) }, [page])
   // These two only reflect state that actually lives inside Chats.jsx and
   // Polymart.jsx (passed up via onThreadOpenChange / onListingOpenChange)
   // — so the back-button handling for "close the open thread" / "close the
@@ -901,6 +915,8 @@ function App() {
                 onMessageSeller={handleStartChat}
                 onListingOpenChange={setListingDetailOpen}
                 openListingId={pendingListingId}
+                sellerFilter={sellerFilter}
+                onClearSeller={() => setSellerFilter(null)}
                 onOpenListingHandled={() => setPendingListingId(null)}
               />
             )}
