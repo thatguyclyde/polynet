@@ -1656,10 +1656,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
               </div>
 
               <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, padding: '0 16px 12px', textAlign: 'left', overscrollBehavior: 'contain' }}>
-                <div style={{ ...composerLabel, display: 'flex', justifyContent: 'space-between' }}>
-                  Photos<span style={{ color: 'var(--app-accent)' }}>{imagePreviews.length}/{MAX_LISTING_IMAGES}</span>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                   {Array.from({ length: MAX_LISTING_IMAGES }, (_, i) => {
                     const src = imagePreviews[i]
                     const box = { flex: i === 0 ? 2 : 1, minWidth: 0, height: '82px', borderRadius: '18px', position: 'relative', overflow: 'hidden', boxSizing: 'border-box' }
