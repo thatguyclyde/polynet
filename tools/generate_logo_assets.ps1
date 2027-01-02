@@ -1,7 +1,7 @@
 Add-Type -AssemblyName System.Drawing
 
 $ErrorActionPreference = 'Stop'
-$sourcePath = Join-Path $PWD 'public/logo.png'
+$sourcePath = Join-Path $PWD 'public/icons/logo.png'
 if (-not (Test-Path $sourcePath)) { throw "Missing logo source: $sourcePath" }
 
 $source = [System.Drawing.Bitmap]::FromFile((Resolve-Path $sourcePath))
@@ -61,14 +61,15 @@ $logoGraphics.DrawImage($source, [System.Drawing.Rectangle]::new(0, 0, $bounds.W
 $logoGraphics.Dispose()
 
 $theme = [System.Drawing.Color]::FromArgb(255, 124, 58, 237)
-$icon192 = Convert-ToSquare $logo 192 0.82 $false $theme
-$icon512 = Convert-ToSquare $logo 512 0.82 $false $theme
-$maskable = Convert-ToSquare $logo 512 0.68 $true $theme
+$white = [System.Drawing.Color]::White
+$icon192 = Convert-ToSquare $logo 192 0.82 $true $white
+$icon512 = Convert-ToSquare $logo 512 0.82 $true $white
+$maskable = Convert-ToSquare $logo 512 0.68 $true $white
 Save-Png $icon192 'public/icons/icon-192.png'
 Save-Png $icon512 'public/icons/icon-512.png'
 Save-Png $maskable 'public/icons/maskable-icon-512.png'
 
-$apple = Convert-ToSquare $logo 180 0.82 $true $theme
+$apple = Convert-ToSquare $logo 180 0.82 $true $white
 Save-Png $apple 'public/apple-touch-icon.png'
 Save-Png $apple 'public/icons/apple-touch-icon.png'
 
