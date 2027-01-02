@@ -27,7 +27,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/maskable-icon-512.png",
+      "src": "/icons/maskable-icon-512-v2.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
