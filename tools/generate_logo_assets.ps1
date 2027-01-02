@@ -64,10 +64,10 @@ $theme = [System.Drawing.Color]::FromArgb(255, 124, 58, 237)
 $white = [System.Drawing.Color]::White
 $icon192 = Convert-ToSquare $logo 192 0.72 $true $white
 $icon512 = Convert-ToSquare $logo 512 0.72 $true $white
-$maskable = Convert-ToSquare $logo 512 0.50 $true $white
+$maskable = Convert-ToSquare $logo 512 0.60 $true $white
 Save-Png $icon192 'public/icons/icon-192.png'
 Save-Png $icon512 'public/icons/icon-512.png'
-Save-Png $maskable 'public/icons/maskable-icon-512-v2.png'
+Save-Png $maskable 'public/icons/maskable-icon-512-v3.png'
 
 $apple = Convert-ToSquare $logo 180 0.72 $true $white
 Save-Png $apple 'public/apple-touch-icon.png'
