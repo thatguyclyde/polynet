@@ -107,6 +107,21 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
     return () => { cancelled = true }
   }, [userId])
 
+  // Their unsold listings. Loaded apart so a failure can't affect the card.
+  const [listings, setListings] = useState([])
+  const [showListings, setShowListings] = useState(false)
+  useEffect(() => {
+    let live = true
+    setListings([])
+    setShowListings(false)
+    if (userId) {
+      supabase.from('marketplace_listings').select('id, title, price').eq('seller_id', userId).eq('sold', false)
+        .order('created_at', { ascending: false })
+        .then(({ data, error }) => { if (live && !error) setListings(data || []) })
+    }
+    return () => { live = false }
+  }, [userId])
+
   if (!userId) return null
 
   const isOwnProfile = userId === session.user.id
@@ -215,7 +230,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
               <style>{`@keyframes dotPulse {0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}`}</style>
             </div>
           ) : (
-            <div style={{ padding: '36px 24px 26px', textAlign: 'center' }}>
+            <div style={{ padding: '28px 12px 20px', textAlign: 'center' }}>
               {/* Shared layoutId with the maximized version below — since
                   both are perfect circles (equal width/height), Framer
                   Motion scales this uniformly with no distortion into an
@@ -227,8 +242,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                 style={{
                   width: '104px', height: '104px', borderRadius: '50%', overflow: 'hidden',
                   background: 'rgba(124,58,237,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  margin: '0 auto', boxShadow: '0 8px 24px rgba(124,58,237,0.25)',
-                  border: '4px solid var(--card-bg)', cursor: 'pointer',
+                  margin: '0 auto', boxShadow: '0 8px 24px rgba(124,58,237,0.45)', cursor: 'pointer',
                 }}
               >
                 {profile?.avatar_url ? (
@@ -247,55 +261,40 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   {displayName}{isOwnProfile ? ' (You)' : ''}
                 </div>
                 <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                  {profile?.department || 'No department set'}{profile?.year_of_study ? ` · Year ${profile.year_of_study}` : ''}
+                  {[profile?.department || 'No department set', profile?.year_of_study ? `Year ${profile.year_of_study}` : null].filter(Boolean).join(', ')}
+                  {profile?.region ? ` · ${profile.region}` : ''}
                 </div>
-
-                {profile?.region && (
-                  <div style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '10px',
-                    padding: '4px 11px 4px 9px', borderRadius: '999px', background: 'rgba(124,58,237,0.12)',
-                    color: BRAND_PURPLE, fontSize: '12px', fontWeight: 700,
-                  }}>
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
-                    {profile.region}
-                  </div>
-                )}
-
-                {recCount > 0 && (
-                  <div style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '10px', marginLeft: profile?.region ? '6px' : 0,
-                    padding: '4px 11px', borderRadius: '999px', background: 'rgba(22,163,74,0.12)',
-                    color: '#16A34A', fontSize: '12px', fontWeight: 700,
-                  }}>
-                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z" />
-                      <path d="M8.5 12l2.5 2.5 4.5-5" />
-                    </svg>
-                    Recommended by {recCount} {recCount === 1 ? 'person' : 'people'}
-                  </div>
-                )}
 
                 {profile?.bio && (
                   <p style={{ margin: '14px 0 0', fontSize: '13px', color: 'var(--text-body)', lineHeight: 1.6 }}>{profile.bio}</p>
                 )}
 
                 {skills.length > 0 && (
-                  <div style={{ marginTop: '16px' }}>
-                    <div style={{
-                      fontSize: '10px', fontWeight: 800, letterSpacing: '1px', textTransform: 'uppercase',
-                      color: 'var(--text-muted)', marginBottom: '8px',
-                    }}>
-                      Skills
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'center' }}>
-                      {skills.map(skill => (
-                        <div key={skill.id} style={{ background: 'var(--page-bg)', border: '1px solid var(--app-border-soft)', borderRadius: '999px', padding: '5px 11px', fontSize: '11.5px', fontWeight: 700, color: 'var(--text-strong)' }}>
-                          {skill.skill_name}
-                        </div>
-                      ))}
-                    </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', justifyContent: 'center', marginTop: '14px' }}>
+                    {skills.map(skill => (
+                      <span key={skill.id} style={{ whiteSpace: 'nowrap', background: 'rgba(124,58,237,0.12)', color: 'var(--app-accent)', borderRadius: '999px', padding: '5px 7px', fontSize: '11px', fontWeight: 700 }}>
+                        {skill.skill_name}
+                      </span>
+                    ))}
                   </div>
                 )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', marginTop: '16px', borderTop: '1px solid var(--app-border)', borderBottom: '1px solid var(--app-border)' }}>
+                  <div style={{ padding: '9px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                    <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-strong)' }}>{recCount}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{recCount === 1 ? 'Recommendation' : 'Recommendations'}</div>
+                  </div>
+                  <button type="button" onClick={() => listings.length && setShowListings(v => !v)} aria-expanded={showListings}
+                    style={{ padding: '9px 0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', borderLeft: '1px solid var(--app-border)', fontFamily: 'inherit', lineHeight: 'inherit', cursor: listings.length ? 'pointer' : 'default' }}>
+                    <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-strong)' }}>{listings.length}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{listings.length === 1 ? 'Listing' : 'Listings'}{listings.length ? (showListings ? ' ▴' : ' ▾') : ''}</div>
+                  </button>
+                </div>
+                {showListings && listings.map(item => (
+                  <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', textAlign: 'left', padding: '8px 4px', fontSize: '12.5px', color: 'var(--text-body)', borderBottom: '1px solid var(--app-border)' }}>
+                    <span>{item.title}</span><b>${item.price}</b>
+                  </div>
+                ))}
 
                 {socialLinks.length > 0 && (
                   <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginTop: '16px' }}>
@@ -308,31 +307,25 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                   </div>
                 )}
 
-                {whatsappDigits.length >= 6 && (
-                  <a href={whatsappUrlFor(whatsappDigits)} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '14px', fontSize: '12px', fontWeight: 700, color: '#25D366', textDecoration: 'none' }}>
-                    <Icon name="whatsapp" size={13} color="#25D366" />
-                    WhatsApp
-                  </a>
-                )}
-
-                {!hideMessageButton && (
-                  <button
-                    type="button"
-                    onClick={handleMessage}
-                    style={{
-                      width: '100%', marginTop: '22px', padding: '13px', borderRadius: '14px',
-                      border: 'none', background: BRAND_PURPLE, color: '#fff',
-                      fontWeight: 700, fontSize: '14px', cursor: 'pointer',
-                      boxShadow: '0 6px 20px rgba(124,58,237,0.35)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
-                      appearance: 'none', WebkitAppearance: 'none', MozAppearance: 'none',
-                      outline: 'none',
-                    }}
-                  >
-                    <Icon name="send" size={14} />
-                    {isOwnProfile ? 'Message Yourself' : 'Message'}
-                  </button>
-                )}
+                <div style={{ display: 'flex', gap: '9px', marginTop: '14px' }}>
+                  {!hideMessageButton && (
+                    <button
+                      type="button"
+                      onClick={handleMessage}
+                      style={{ flex: 1, padding: '12px', borderRadius: '14px', border: 'none', background: BRAND_PURPLE, color: '#fff', fontFamily: 'inherit', fontWeight: 700, fontSize: '14px', cursor: 'pointer', boxShadow: '0 6px 20px rgba(124,58,237,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
+                    >
+                      <Icon name="send" size={14} />
+                      {isOwnProfile ? 'Message Yourself' : 'Message'}
+                    </button>
+                  )}
+                  {whatsappDigits.length >= 6 && (
+                    <a href={whatsappUrlFor(whatsappDigits)} target="_blank" rel="noopener noreferrer"
+                      style={{ flex: hideMessageButton ? 1 : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '11px 14px', borderRadius: '14px', border: '1.5px solid #22C55E', color: '#16A34A', fontSize: '13.5px', fontWeight: 700, textDecoration: 'none' }}>
+                      <Icon name="whatsapp" size={14} color="#16A34A" />
+                      WhatsApp
+                    </a>
+                  )}
+                </div>
 
                 {allowRecommend && !isOwnProfile && (canRecommend || iRecommended) && (
                   <button
@@ -340,7 +333,7 @@ function PublicProfileCard({ userId, session, onClose, onMessage, hideMessageBut
                     onClick={toggleRecommend}
                     disabled={recBusy}
                     style={{
-                      width: '100%', marginTop: hideMessageButton ? '22px' : '10px', padding: '12px', borderRadius: '14px',
+                      width: '100%', marginTop: '10px', padding: '12px', borderRadius: '14px',
                       border: iRecommended ? '1.5px solid transparent' : `1.5px solid ${BRAND_PURPLE}`,
                       background: iRecommended ? 'rgba(22,163,74,0.12)' : 'transparent',
                       color: iRecommended ? '#16A34A' : BRAND_PURPLE,
