@@ -452,11 +452,10 @@ function InfoSheet({ title, body, onClose }) {
 }
 
 const TAGLINES = [
-  'Stuck? Ask your campus.',
-  'Got a skill? Put it out there.',
-  'Lost something? Post it here.',
-  'Buy and sell with fellow students.',
-  'By students, for students.',
+  'Turn your skill into cash',
+  'Find talent. Share yours.',
+  'Buy, sell, hire, learn.',
+  'Someone here can help',
 ]
 
 // Cycles a short campus-neutral tagline under the logo. Owns its own timer
@@ -600,6 +599,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
 
   // Phone back button closes the top-most open layer, one at a time.
   // Declared oldest-to-newest; the hook closes the most recently opened first.
+  useBackClose(!!openMenuId, () => setOpenMenuId(null), 'feed-menu')
   useBackClose(composerOpen, () => setComposerOpen(false), 'feed-composer')
   // Tell App while the full-screen composer is open, so it hides the profile
   // and bell buttons and the tab bar instead of letting them show through.

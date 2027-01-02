@@ -11,7 +11,7 @@ import AuthScreen from './AuthScreen'
 import Onboarding from './Onboarding'
 import TermsScreen from './TermsScreen'
 import ResetPasswordScreen from './ResetPasswordScreen'
-import useBackClose from './UseBackClose'
+import useBackClose, { useSomethingOpen } from './UseBackClose'
 import InstallPopup from './InstallPopup'
 import ConfirmEmailScreen from './ConfirmEmailScreen'
 import { savePendingSignup, readPendingSignup, clearPendingSignup } from './pendingSignup'
@@ -238,6 +238,8 @@ function App() {
   const [listingDetailOpen, setListingDetailOpen] = useState(false)
   // True while a skill's results are open in Skills: the tabs must not swipe.
   const [skillOpen, setSkillOpen] = useState(false)
+  // No swiping between tabs while a photo, sheet, comments, etc. is open.
+  const somethingOpen = useSomethingOpen()
 
   // Now real counts, not booleans — drives the numbered badge on each tab.
   const [unreadChatsCount, setUnreadChatsCount] = useState(0)
@@ -890,7 +892,7 @@ function App() {
           <motion.div
             key={page}
             data-page={page}
-           drag={hideChrome || skillOpen ? false : 'x'}
+           drag={hideChrome || skillOpen || somethingOpen ? false : 'x'}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.5}
             onDragEnd={handleDragEnd}

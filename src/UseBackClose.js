@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * useBackClose
@@ -140,8 +140,18 @@ function reconcile() {
   }
 }
 
+const watchers = new Set()
+const subscribe = (fn) => { watchers.add(fn); return () => watchers.delete(fn) }
+const somethingOpen = () => stack.some(l => l.key !== 'home-tab')
+
+// True while anything is open on top of a main tab screen.
+export function useSomethingOpen() {
+  return useSyncExternalStore(subscribe, somethingOpen, () => false)
+}
+
 function schedule(delay = 0) {
   applyScrollLock()
+  watchers.forEach(fn => fn())
   if (reconcileTimer !== null) return
   reconcileTimer = setTimeout(reconcile, delay)
 }

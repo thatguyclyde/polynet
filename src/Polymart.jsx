@@ -749,6 +749,7 @@ function PolyMart({ session, onMessageSeller, onListingOpenChange, openListingId
 
   // Phone back button closes the top-most open layer, one at a time.
   // This is also what closes an open listing (App.jsx no longer handles that).
+  useBackClose(showCatMenu, () => setShowCatMenu(false), 'mart-filter')
   useBackClose(showComposer, () => setShowComposer(false), 'mart-composer')
   useBackClose(showMyListings, () => setShowMyListings(false), 'mart-my-listings')
   useBackClose(!!selectedListing, () => { setSelectedListing(null); setOpeningChat(false) }, 'mart-listing')
