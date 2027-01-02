@@ -75,7 +75,11 @@ function ComposerIcon({ name, size = 22, color = 'currentColor' }) {
 }
 
 // The coloured icon + word label shown on a post (and in the composer).
-function KindPill({ kind, compact = false }) {
+function lostFoundOf(post) {
+  return post.post_kind === 'lost' ? /^(Lost|Found): /.exec(post.content || '') : null
+}
+
+function KindPill({ kind, compact = false, label }) {
   const k = POST_KINDS[kind]
   if (!k) return null
   // compact = the smaller tag shown on posts in the feed; the full size is
@@ -90,7 +94,7 @@ function KindPill({ kind, compact = false }) {
       <span style={{ width: `${box}px`, height: `${box}px`, borderRadius: '50%', background: k.gradient, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <ComposerIcon name={kind} size={compact ? 9 : 12} color="#fff" />
       </span>
-      <span style={{ fontSize: compact ? '10px' : '11.5px', fontWeight: 800, color: k.color, lineHeight: 1.2 }}>{k.title}</span>
+      <span style={{ fontSize: compact ? '10px' : '11.5px', fontWeight: 800, color: k.color, lineHeight: 1.2 }}>{label || k.title}</span>
     </div>
   )
 }
@@ -533,6 +537,17 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
 
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerStep, setComposerStep] = useState('choose')
+  const [lostFound, setLostFound] = useState('') // 'Lost' or 'Found', for Lost & Found posts
+  // How much of the screen the keyboard covers, so the sheet can sit above it.
+  const [keyboard, setKeyboard] = useState(0)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const onResize = () => setKeyboard(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)))
+    vv.addEventListener('resize', onResize)
+    vv.addEventListener('scroll', onResize)
+    return () => { vv.removeEventListener('resize', onResize); vv.removeEventListener('scroll', onResize) }
+  }, [])
   const [newContent, setNewContent] = useState('')
   const [posting, setPosting] = useState(false)
   const [imageFile, setImageFile] = useState(null)
@@ -896,6 +911,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
     setImageError(null)
     setShowCaptionField(false)
     setShareAll(false)
+    setLostFound('')
     setComposerStarter(null)
   }
 
@@ -942,7 +958,8 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
 
     const payload = {
       author_id: session.user.id,
-      content: newContent,
+      // Lost or Found is kept at the start of the text, so no new database column is needed.
+      content: composerStarter === 'lost' && lostFound ? `${lostFound}: ${newContent.trim()}` : newContent,
       post_type: 'other', // School / Other was removed; the column is kept but no longer used
       image_url: imageUrl,
       shared_all: canShareAll && shareAll,
@@ -1215,33 +1232,6 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
 
   const canShareAll = true
 
-  const shareToggle = canShareAll ? (
-    <div
-      onClick={() => setShareAll(v => !v)}
-      role="switch" aria-checked={shareAll} tabIndex={0}
-      onKeyDown={e => { if (e.key === 'Enter') setShareAll(v => !v) }}
-      style={{
-        display: 'flex', alignItems: 'center', gap: '12px', marginTop: '14px', padding: '11px 14px',
-        borderRadius: '14px', cursor: 'pointer',
-        border: shareAll ? '1.5px solid var(--app-accent)' : '1.5px solid var(--app-border-soft)',
-        background: shareAll ? 'var(--app-accent-soft)' : 'transparent',
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-strong)' }}>Share to all campuses</div>
-      </div>
-      <div style={{ width: '42px', height: '24px', borderRadius: '12px', flexShrink: 0, position: 'relative', background: shareAll ? BRAND_PURPLE : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
-        <div style={{ position: 'absolute', top: '3px', left: shareAll ? '21px' : '3px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
-      </div>
-    </div>
-  ) : null
-
-  const expiryNote = (
-    <p style={{ margin: '12px 0 0', textAlign: 'center', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-      {isAdmin ? 'Admin posts never expire' : 'Posts disappear after 7 days'}
-    </p>
-  )
-
   // A post opened from a shared link that isn't in the normal list is shown at the top.
   const displayPosts = linkedPost && !posts.some(p => p.id === linkedPost.id) && (kindFilter === 'all' || linkedPost.post_kind === kindFilter)
     ? [linkedPost, ...posts]
@@ -1249,8 +1239,9 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
   const filteredPosts = displayPosts
 
   const activeStarter = POST_STARTERS.find(st => st.id === composerStarter) || null
+  const composerChoice = POST_CHOICES.find(ch => ch.id === (composerStarter || 'general')) || POST_CHOICES[POST_CHOICES.length - 1]
   const activeFilterOpt = FILTER_OPTIONS.find(o => o.id === kindFilter) || FILTER_OPTIONS[0]
-  const canPost = (!!newContent.trim() || !!imageFile) && !uploading
+  const canPost = (!!newContent.trim() || !!imageFile) && !uploading && (composerStarter !== 'lost' || !!lostFound)
 
   const headerBg = isDark ? '#000000' : '#FFFFFF'
   const headerSubtitleColor = isDark ? 'rgba(255,255,255,0.55)' : 'var(--text-muted)'
@@ -1536,7 +1527,7 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
 
                 {POST_KINDS[post.post_kind] && (
                   <div style={{ margin: '0 16px 6px', display: 'flex' }}>
-                    <KindPill kind={post.post_kind} compact />
+                    <KindPill kind={post.post_kind} compact label={lostFoundOf(post)?.[1]} />
                   </div>
                 )}
 
@@ -1575,11 +1566,11 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                 {post.content && (
                   hasImage ? (
                     <div style={{ margin: '8px 16px 10px', color: 'var(--text-body)', lineHeight: 1.6, fontSize: '14px', textAlign: 'left' }}>
-                      <span>{post.content}</span>
+                      <span>{lostFoundOf(post) ? post.content.slice(lostFoundOf(post)[0].length) : post.content}</span>
                     </div>
                   ) : (
                     <div style={{ margin: '8px 16px 10px', color: 'var(--text-strong)', lineHeight: 1.5, fontSize: post.content.length > 100 ? '14.5px' : '16px', fontWeight: post.content.length > 100 ? 400 : 800, textAlign: 'left' }}>
-                      <span>{post.content}</span>
+                      <span>{lostFoundOf(post) ? post.content.slice(lostFoundOf(post)[0].length) : post.content}</span>
                     </div>
                   )
                 )}
@@ -1731,14 +1722,14 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
             <motion.div
               className="app-col"
               key="composer-panel"
-              // A bottom sheet to choose, full screen to write. Quick
+              // A bottom sheet, both to choose and to write. Quick
               // start, long soft landing; leaves a little faster.
               initial={{ y: '100%' }}
               animate={{ y: 0, transition: { duration: 0.46, ease: [0.32, 0.72, 0, 1] } }}
               exit={{ y: '100%', transition: { duration: 0.32, ease: [0.4, 0, 0.6, 1] } }}
               style={{
-                position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 160, width: '100%',
-                ...(composerStep === 'choose' ? { maxHeight: '92dvh', borderRadius: '24px 24px 0 0' } : { top: 0, height: '100dvh' }),
+                position: 'fixed', left: 0, right: 0, bottom: keyboard, zIndex: 160, width: '100%',
+                maxHeight: keyboard ? `calc(100dvh - ${keyboard}px - 12px)` : '92dvh', borderRadius: '26px 26px 0 0',
                 background: 'var(--card-bg)',
                 display: 'flex', flexDirection: 'column', overflow: 'hidden', willChange: 'transform',
               }}
@@ -1749,32 +1740,24 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                   <h2 style={{ margin: 0, textAlign: 'left', fontSize: '20px', fontWeight: 800, color: 'var(--text-strong)' }}>What do you want to post?</h2>
                 </div>
               ) : (
-              <div style={{
-                position: 'relative', flexShrink: 0, overflow: 'hidden',
-                padding: 'calc(20px + env(safe-area-inset-top, 0px)) 20px 18px',
-                background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 55%, #EC4899 100%)',
-                display: 'flex', alignItems: 'center', gap: '12px',
-              }}>
-                <div style={{ position: 'absolute', right: '-30px', top: '-45px', width: '130px', height: '130px', borderRadius: '50%', background: 'rgba(255,255,255,0.13)' }} />
-                <div style={{ position: 'absolute', right: '60px', bottom: '-55px', width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(255,255,255,0.09)' }} />
-                {composerStep !== 'choose' && (
-                  <div onClick={() => setComposerStep('choose')} role="button" aria-label="Back" style={{
-                    position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
-                    background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    <Icon name="arrowLeft" size={17} color="#fff" />
+                <div style={{ flexShrink: 0, padding: '10px 16px 0' }}>
+                  <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: 'var(--app-border-soft)', margin: '0 auto 14px' }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left' }}>
+                    {/* The icon goes back to the list of post types. */}
+                    <button type="button" onClick={() => setComposerStep('choose')} aria-label="Back to post types" style={{ width: '44px', height: '44px', padding: 0, borderRadius: '14px', border: 'none', flexShrink: 0, cursor: 'pointer', background: `${composerChoice.color}26`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <ComposerIcon name={composerChoice.id} size={23} color={composerChoice.color} />
+                    </button>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-strong)' }}>{composerStarter === 'help' ? 'Ask for Help' : composerChoice.title}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        {composerStarter === 'help' ? `Everyone ${shareAll ? 'on all campuses' : 'on your campus'} gets notified` : composerStarter === 'lost' ? 'A photo helps the owner spot it' : composerChoice.desc}
+                      </div>
+                    </div>
+                    <button type="button" onClick={closeComposer} aria-label="Close" style={{ width: '30px', height: '30px', padding: 0, borderRadius: '50%', border: 'none', flexShrink: 0, cursor: 'pointer', background: 'var(--app-border-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="x" size={14} color="var(--text-muted)" />
+                    </button>
                   </div>
-                )}
-                <h2 style={{ position: 'relative', margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff', flex: 1 }}>
-                  {activeStarter ? (activeStarter.button || activeStarter.title) : 'General post'}
-                </h2>
-                <div onClick={closeComposer} role="button" aria-label="Close" style={{
-                  position: 'relative', width: '34px', height: '34px', borderRadius: '50%', flexShrink: 0, cursor: 'pointer',
-                  background: 'rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <Icon name="x" size={17} color="#fff" />
                 </div>
-              </div>
               )}
 
                 <input
@@ -1820,77 +1803,57 @@ function Feed({ session, onStartChat, onOverlayChange, openPostId, onOpenPostHan
                   )}
 
                   {composerStep === 'text' && (
-                    <div style={{ padding: activeStarter ? '14px 16px' : '20px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                      {activeStarter && (
-                        <div style={{ marginBottom: '12px', display: 'flex' }}>
-                          <KindPill kind={activeStarter.id} />
+                    <div style={{ padding: '14px 16px calc(16px + env(safe-area-inset-bottom, 0px))' }}>
+                      {composerStarter === 'lost' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+                          {[['Lost', 'I lost it'], ['Found', 'I found it']].map(([value, label]) => (
+                            <button key={value} type="button" aria-pressed={lostFound === value} onClick={() => setLostFound(value)}
+                              style={{ padding: '10px', borderRadius: '12px', fontFamily: 'inherit', fontWeight: 800, fontSize: '13px', cursor: 'pointer', border: lostFound === value ? '1.5px solid #D97706' : '1.5px solid var(--app-border-soft)', background: lostFound === value ? '#D97706' : 'transparent', color: lostFound === value ? '#fff' : 'var(--text-muted)' }}>
+                              {label}
+                            </button>
+                          ))}
                         </div>
                       )}
+
                       <textarea
                         value={newContent}
                         onChange={e => setNewContent(e.target.value)}
-                        placeholder={activeStarter ? activeStarter.placeholder : 'What do you want to share?'}
-                        rows={activeStarter ? 4 : 8}
-                        autoFocus={!activeStarter}
-                        style={{
-                          width: '100%', padding: '14px', borderRadius: '14px',
-                          border: '1px solid var(--app-border-soft)', background: 'var(--input-bg)',
-                          color: 'var(--text-strong)', resize: 'none', boxSizing: 'border-box',
-                          outline: 'none', fontFamily: 'inherit', fontSize: '14.5px',
-                        }}
+                        placeholder={composerStarter === 'lost' ? 'What was lost or found, and where?' : activeStarter ? activeStarter.placeholder : 'What do you want to share?'}
+                        rows={composerStarter === 'lost' ? 3 : 4}
+                        autoFocus
+                        style={{ width: '100%', display: 'block', padding: '14px', borderRadius: '18px', border: '1.5px solid #A855F7', boxShadow: '0 0 0 4px rgba(168,85,247,0.14)', background: 'transparent', color: 'var(--text-strong)', resize: 'none', boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit', fontSize: '16px', lineHeight: 1.5 }}
                       />
 
-                      {/* Every post type can carry a photo (optional). */}
-                      {(
-                        imagePreview ? (
-                          <div style={{ position: 'relative', marginTop: '14px' }}>
-                            <img loading="lazy" decoding="async" src={imagePreview} alt="preview" style={{ width: '100%', maxHeight: '120px', objectFit: 'cover', borderRadius: '14px', display: 'block' }} />
-                            <div onClick={() => { setImageFile(null); setImagePreview(null) }} role="button" aria-label="Remove photo" style={{
-                              position: 'absolute', top: '8px', right: '8px', width: '30px', height: '30px',
-                              borderRadius: '50%', background: 'rgba(0,0,0,0.65)', color: '#fff',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                            }}>
-                              <Icon name="x" size={15} />
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            onClick={() => fileInputRef.current?.click()}
-                            style={{
-                              marginTop: '10px', padding: '10px', borderRadius: '12px', flexShrink: 0,
-                              border: '1.5px dashed var(--app-border-soft)', display: 'flex',
-                              alignItems: 'center', justifyContent: 'center', gap: '8px',
-                              color: 'var(--app-accent)', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
-                            }}
-                          >
-                            <Icon name="camera" size={16} color="var(--app-accent)" />
-                            {uploading ? 'Processing...' : 'Add a photo'}
-                          </div>
-                        )
+                      {imagePreview ? (
+                        <div style={{ position: 'relative', marginTop: '12px' }}>
+                          <img src={imagePreview} alt="preview" style={{ width: '100%', height: '150px', objectFit: 'cover', borderRadius: '18px', display: 'block' }} />
+                          <button type="button" onClick={() => { setImageFile(null); setImagePreview(null) }} aria-label="Remove photo" style={{ position: 'absolute', top: '10px', right: '10px', width: '28px', height: '28px', padding: 0, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.6)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                            <Icon name="x" size={14} color="#fff" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => fileInputRef.current?.click()} style={{ width: '100%', height: '64px', marginTop: '12px', borderRadius: '16px', border: '1.5px dashed #A855F7', background: 'var(--app-accent-soft)', color: 'var(--app-accent)', fontFamily: 'inherit', fontWeight: 800, fontSize: '14px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></svg>
+                          {uploading ? 'Processing...' : 'Add a picture'}
+                        </button>
                       )}
                       {imageError && (
                         <p style={{ fontSize: '12.5px', color: '#EF4444', margin: '10px 2px 0', lineHeight: 1.5 }}>{imageError}</p>
                       )}
 
-                      {shareToggle}
-                      {composerStarter === 'help' ? (
-                        <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                          Everyone {shareAll ? 'on all campuses' : 'on your campus'} gets notified{isAdmin ? '' : ' · disappears after 7 days'}
-                        </p>
-                      ) : expiryNote}
-
-                      <button
-                        onClick={handlePost}
-                        disabled={posting || !canPost}
-                        style={{
-                          width: '100%', marginTop: '10px', padding: '13px', borderRadius: '14px', flexShrink: 0,
-                          border: 'none', background: canPost ? 'var(--app-accent)' : 'var(--app-border-soft)',
-                          color: '#fff', fontWeight: 700, fontSize: '14.5px',
-                          cursor: canPost ? 'pointer' : 'default', marginBottom: '4px',
-                        }}
-                      >
-                        {posting ? 'Posting...' : 'Post'}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px' }}>
+                        {canShareAll && (
+                          <button type="button" role="switch" aria-checked={shareAll} onClick={() => setShareAll(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: '12.5px', color: 'var(--text-strong)' }}>
+                            All campuses
+                            <span style={{ width: '40px', height: '23px', borderRadius: '12px', position: 'relative', background: shareAll ? BRAND_PURPLE : 'var(--app-border-soft)', transition: 'background 0.2s' }}>
+                              <span style={{ position: 'absolute', top: '2px', left: shareAll ? '19px' : '2px', width: '19px', height: '19px', borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
+                            </span>
+                          </button>
+                        )}
+                        <button onClick={handlePost} disabled={posting || !canPost} style={{ marginLeft: 'auto', padding: '11px 26px', borderRadius: '999px', border: 'none', fontFamily: 'inherit', fontWeight: 800, fontSize: '14.5px', cursor: canPost ? 'pointer' : 'default', background: canPost ? 'linear-gradient(135deg, #7C3AED, #A855F7 55%, #EC4899)' : 'var(--app-border-soft)', color: canPost ? '#fff' : 'var(--text-muted)', boxShadow: canPost ? '0 8px 20px rgba(124,58,237,0.45)' : 'none' }}>
+                          {posting ? 'Posting...' : 'Post'}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
